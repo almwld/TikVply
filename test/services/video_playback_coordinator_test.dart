@@ -30,13 +30,15 @@ void main() {
       await VideoPlaybackCoordinator.release(currentOwner);
     });
 
-
     test('failed handoff rejects the next player and preserves current lease', () async {
       final oldOwner = Object();
       final nextOwner = Object();
+      var nativeStopCanSucceed = false;
 
       await VideoPlaybackCoordinator.acquire(oldOwner, () async {
-        throw StateError('native player could not stop');
+        if (!nativeStopCanSucceed) {
+          throw StateError('native player could not stop');
+        }
       });
 
       await expectLater(
@@ -45,6 +47,12 @@ void main() {
       );
       expect(VideoPlaybackCoordinator.owns(oldOwner), isTrue);
       expect(VideoPlaybackCoordinator.owns(nextOwner), isFalse);
+
+      // Recover the simulated native teardown so this test does not leak
+      // the singleton coordinator lease into the following test.
+      nativeStopCanSucceed = true;
+      await VideoPlaybackCoordinator.release(oldOwner);
+      expect(VideoPlaybackCoordinator.owns(oldOwner), isFalse);
     });
 
     test('release waits for native player teardown', () async {
