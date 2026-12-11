@@ -174,7 +174,7 @@ class _MediaFolderBrowserScreenState extends State<MediaFolderBrowserScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: TikVplyAppBar(
+        appBar: Plytired videoAppBar(
           title: folder?.name ?? 'مجلدات الفيديو',
           actions: [
             IconButton(
