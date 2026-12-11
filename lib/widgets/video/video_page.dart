@@ -68,7 +68,6 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   void didUpdateWidget(covariant VideoPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive != oldWidget.isActive) {
-      final c = _controller;
       if (widget.isActive) {
         unawaited(_activateAfterDeactivation());
       } else {
