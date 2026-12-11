@@ -351,7 +351,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
         type: FileType.custom,
         allowedExtensions: const [
           'srt', 'ass', 'ssa', 'smi', 'sami', 'sub', 'idx',
-          'mpl', 'txt', 'pjs', 'vtt',
+          'mpl', 'mpl2', 'txt', 'pjs', 'vtt', 'webvtt', 'sup',
         ],
         allowMultiple: false,
         withData: false,
@@ -445,7 +445,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
                 ListTile(
                   leading: const Icon(Icons.folder_open_outlined),
                   title: const Text('تحميل ترجمة من الجهاز'),
-                  subtitle: const Text('SRT · ASS · SSA · SMI · SUB · VTT وغيرها'),
+                  subtitle: const Text('SRT · ASS · SSA · SMI · VobSub · PGS · VTT وغيرها'),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _pickExternalSubtitle();
