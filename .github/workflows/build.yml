@@ -355,7 +355,7 @@ jobs:
                   manager.createNotificationChannel(
                     NotificationChannel(
                       CHANNEL_ID,
-                      "TikVply وتشغيل الوسائط",
+                      "Tikreelsd Player Media Playback",
                       NotificationManager.IMPORTANCE_LOW
                     )
                   )
@@ -371,7 +371,7 @@ jobs:
             override fun onCreate() {
               super.onCreate()
               ensureChannel(this)
-              mediaSession = MediaSession(this, "TikVplyMedia").apply {
+              mediaSession = MediaSession(this, "TikreelsdPlayerMedia").apply {
                 setFlags(
                   MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
                     MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
@@ -604,6 +604,6 @@ jobs:
       - name: 📤 Upload Dart obfuscation symbols
         uses: actions/upload-artifact@v4
         with:
-          name: plytired-video-symbols
+          name: tikreelsd-player-symbols
           path: build/symbols
           retention-days: 30
