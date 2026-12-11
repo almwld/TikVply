@@ -153,7 +153,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (!mounted || !widget.isActive || !identical(_controller, c)) return;
     _lastPlaying = c.value.isPlaying;
     await _syncWakelock();
-    await MediaPlaybackService.start(title: widget.video.caption ?? 'TikVply', playing: _lastPlaying, owner: _mediaOwner);
+    await MediaPlaybackService.start(title: widget.video.caption ?? 'Plytired video', playing: _lastPlaying, owner: _mediaOwner);
   }
 
   Future<void> _handleMediaAction(String action) async {
@@ -308,7 +308,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
     await MediaPlaybackService.start(
-      title: widget.video.caption ?? 'TikVply',
+      title: widget.video.caption ?? 'Plytired video',
       playing: c.value.isPlaying,
       owner: _mediaOwner,
     );
