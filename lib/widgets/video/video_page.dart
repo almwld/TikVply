@@ -50,6 +50,8 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   int _openGeneration = 0;
   Future<void> _controlQueue = Future<void>.value();
   Future<void> _pendingDeactivation = Future<void>.value();
+  Future<void> _lifecycleQueue = Future<void>.value();
+  bool _resumeAfterLifecycle = false;
 
   VideoSettingsProvider get settings => context.read<VideoSettingsProvider>();
   bool get _network => widget.video.videoUrl.startsWith('http://') || widget.video.videoUrl.startsWith('https://');
@@ -361,18 +363,41 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (!widget.isActive) return;
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
+
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
       _savePosition(c.value.position);
       if (!settings.backgroundPlayback && !_inPip) {
-        unawaited(_pauseForBackground(c));
+        // Remember only playback that was actually running before the app left
+        // the foreground. The resume callback waits for the pause to finish.
+        _resumeAfterLifecycle = c.value.isPlaying;
+        _lifecycleQueue = _lifecycleQueue.then((_) async {
+          if (!mounted || !widget.isActive || !identical(_controller, c)) return;
+          await _pauseForBackground(c);
+        }).catchError((_) {});
       } else {
         unawaited(_syncWakelock());
       }
     } else if (state == AppLifecycleState.resumed) {
       _inPip = false;
-      unawaited(_syncWakelock());
-      unawaited(_syncMediaSession());
+      unawaited(_restoreAfterLifecycle(c));
     }
+  }
+
+  Future<void> _restoreAfterLifecycle(VideoPlayerController c) async {
+    await _lifecycleQueue;
+    if (!mounted || !widget.isActive || !identical(_controller, c) ||
+        !c.value.isInitialized || !VideoPlaybackCoordinator.owns(_mediaOwner)) {
+      return;
+    }
+
+    final shouldResume = _resumeAfterLifecycle;
+    _resumeAfterLifecycle = false;
+    if (shouldResume && settings.autoplay && !c.value.isPlaying) {
+      await _resumeActiveController(c);
+      return;
+    }
+    await _syncWakelock();
+    await _syncMediaSession();
   }
 
   Future<void> _pauseForBackground(VideoPlayerController c) async {
@@ -812,7 +837,10 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                   Positioned(
                     left: 8,
                     right: 8,
-                    bottom: MediaQuery.paddingOf(context).bottom + 18,
+                    // Keep transport buttons above the bottom edge, in the
+                    // lower-middle control zone rather than at screen center.
+                    bottom: MediaQuery.paddingOf(context).bottom +
+                        MediaQuery.sizeOf(context).height * 0.20 + 12,
                     child: Row(
                       children: [
                         IconButton(
