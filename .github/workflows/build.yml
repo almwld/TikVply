@@ -98,18 +98,18 @@ jobs:
           if 'signingConfig = signingConfigs.getByName("debug")' not in text:
               raise SystemExit('Could not locate generated release signing configuration.')
           if 'import java.util.Properties' not in text:
-              text = 'import java.util.Properties\\n\\n' + text
+              text = 'import java.util.Properties\n\n' + text
           signing_preamble = (
-              'val keystoreProperties = Properties()\\n'
-              'val keystorePropertiesFile = rootProject.file("key.properties")\\n'
-              'if (keystorePropertiesFile.exists()) {\\n'
-              '    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }\\n'
-              '}\\n\\n'
+              'val keystoreProperties = Properties()\n'
+              'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+              'if (keystorePropertiesFile.exists()) {\n'
+              '    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }\n'
+              '}\n\n'
           )
           if 'val keystorePropertiesFile = rootProject.file("key.properties")' not in text:
-              if '}\\n\\nandroid {' not in text:
+              if '}\n\nandroid {' not in text:
                   raise SystemExit('Could not locate generated Android block after plugins.')
-              text = text.replace('}\\n\\nandroid {', '}\\n\\n' + signing_preamble + 'android {', 1)
+              text = text.replace('}\n\nandroid {', '}\n\n' + signing_preamble + 'android {', 1)
           signing_block = (
               '    if (keystorePropertiesFile.exists()) {\n'
               '        signingConfigs {\n'
