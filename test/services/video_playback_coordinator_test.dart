@@ -30,6 +30,23 @@ void main() {
       await VideoPlaybackCoordinator.release(currentOwner);
     });
 
+
+    test('failed handoff rejects the next player and preserves current lease', () async {
+      final oldOwner = Object();
+      final nextOwner = Object();
+
+      await VideoPlaybackCoordinator.acquire(oldOwner, () async {
+        throw StateError('native player could not stop');
+      });
+
+      await expectLater(
+        VideoPlaybackCoordinator.acquire(nextOwner, () async {}),
+        throwsStateError,
+      );
+      expect(VideoPlaybackCoordinator.owns(oldOwner), isTrue);
+      expect(VideoPlaybackCoordinator.owns(nextOwner), isFalse);
+    });
+
     test('release waits for native player teardown', () async {
       final owner = Object();
       var stopped = false;
