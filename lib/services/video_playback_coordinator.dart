@@ -18,15 +18,13 @@ class VideoPlaybackCoordinator {
   ) {
     final next = _queue.then((_) async {
       if (!identical(_activeOwner, owner)) {
+        final previousOwner = _activeOwner;
         final stopPrevious = _stopActive;
-        _activeOwner = null;
-        _stopActive = null;
-        if (stopPrevious != null) {
-          try {
-            await stopPrevious();
-          } catch (_) {
-            // A broken outgoing player must not permanently block playback.
-          }
+        // Keep the previous lease until native teardown is confirmed.
+        if (stopPrevious != null) await stopPrevious();
+        if (identical(_activeOwner, previousOwner)) {
+          _activeOwner = null;
+          _stopActive = null;
         }
       }
       _activeOwner = owner;
@@ -40,13 +38,10 @@ class VideoPlaybackCoordinator {
     final next = _queue.then((_) async {
       if (!identical(_activeOwner, owner)) return;
       final stop = _stopActive;
-      try {
-        if (stop != null) await stop();
-      } finally {
-        if (identical(_activeOwner, owner)) {
-          _activeOwner = null;
-          _stopActive = null;
-        }
+      if (stop != null) await stop();
+      if (identical(_activeOwner, owner)) {
+        _activeOwner = null;
+        _stopActive = null;
       }
     });
     _queue = next.catchError((_) {});
