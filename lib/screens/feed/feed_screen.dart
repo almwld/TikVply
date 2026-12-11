@@ -228,8 +228,11 @@ class _FeedScreenState extends State<FeedScreen> {
   bool _landscapeMode = false;
 
   Future<void> _toggleLandscapeMode() async {
-    _landscapeMode = !_landscapeMode;
-    if (_landscapeMode) {
+    // Use the actual viewport orientation so the control always reverses.
+    final isCurrentlyLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final shouldLandscape = !isCurrentlyLandscape;
+    _landscapeMode = shouldLandscape;
+    if (shouldLandscape) {
       await SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     } else {
@@ -313,7 +316,11 @@ class _FeedScreenState extends State<FeedScreen> {
               physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
               itemCount: videos.videos.length,
               allowImplicitScrolling: false,
-              onPageChanged: (_) {},
+              onPageChanged: (index) {
+                if (!mounted) return;
+                setState(() => _activeIndex = index);
+                videos.setCurrentIndex(index);
+              },
               itemBuilder: (_, i) => MxVideoPage(
                 key: ValueKey(videos.videos[i].id),
                 video: videos.videos[i],
@@ -330,9 +337,16 @@ class _FeedScreenState extends State<FeedScreen> {
               color: Colors.black54,
               shape: const CircleBorder(),
               child: IconButton(
-                tooltip: _landscapeMode ? 'العودة للوضع العمودي' : 'عرض الفيديو أفقياً',
+                tooltip: (MediaQuery.orientationOf(context) == Orientation.landscape || _landscapeMode)
+                    ? 'العودة للوضع العمودي'
+                    : 'عرض الفيديو أفقياً',
                 onPressed: _toggleLandscapeMode,
-                icon: Icon(_landscapeMode ? Icons.fullscreen_exit_rounded : Icons.screen_rotation_rounded, color: Colors.white),
+                icon: Icon(
+                  (MediaQuery.orientationOf(context) == Orientation.landscape || _landscapeMode)
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.screen_rotation_rounded,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
