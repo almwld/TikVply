@@ -74,7 +74,7 @@ jobs:
               'keyAlias': os.environ.get('ANDROID_KEY_ALIAS', ''),
               'keyPassword': os.environ.get('ANDROID_KEY_PASSWORD', ''),
           }
-          keystore_base64 = os.environ.get('ANDROID_KEYSTORE_BASE64', '').strip()
+          keystore_base64 = ''.join(os.environ.get('ANDROID_KEYSTORE_BASE64', '').split())
           supplied = bool(keystore_base64 or any(keystore_values.values()))
           complete = bool(keystore_base64) and all(keystore_values.values())
           is_release_tag = os.environ.get('GITHUB_REF', '').startswith('refs/tags/v')
@@ -89,35 +89,35 @@ jobs:
               keystore_path = Path('android/app/upload-keystore.jks')
               keystore_path.write_bytes(keystore_bytes)
               keystore_properties_file.write_text(
-                  'storePassword=' + keystore_values['storePassword'] + '\\n' +
-                  'keyAlias=' + keystore_values['keyAlias'] + '\\n' +
-                  'keyPassword=' + keystore_values['keyPassword'] + '\\n' +
-                  'storeFile=upload-keystore.jks\\n'
+                  'storePassword=' + keystore_values['storePassword'] + '\n' +
+                  'keyAlias=' + keystore_values['keyAlias'] + '\n' +
+                  'keyPassword=' + keystore_values['keyPassword'] + '\n' +
+                  'storeFile=upload-keystore.jks\n'
               )
 
           if 'signingConfig = signingConfigs.getByName("debug")' not in text:
               raise SystemExit('Could not locate generated release signing configuration.')
           signing_preamble = (
-              'import java.util.Properties\\n\\n'
-              'val keystoreProperties = Properties()\\n'
-              'val keystorePropertiesFile = rootProject.file("key.properties")\\n'
-              'if (keystorePropertiesFile.exists()) {\\n'
-              '    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }\\n'
-              '}\\n\\n'
+              'import java.util.Properties\n\n'
+              'val keystoreProperties = Properties()\n'
+              'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+              'if (keystorePropertiesFile.exists()) {\n'
+              '    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }\n'
+              '}\n\n'
           )
           if 'val keystorePropertiesFile = rootProject.file("key.properties")' not in text:
               text = signing_preamble + text
           signing_block = (
-              '    if (keystorePropertiesFile.exists()) {\\n'
-              '        signingConfigs {\\n'
-              '            create("release") {\\n'
-              '                keyAlias = keystoreProperties.getProperty("keyAlias")\\n'
-              '                keyPassword = keystoreProperties.getProperty("keyPassword")\\n'
-              '                storeFile = file(keystoreProperties.getProperty("storeFile"))\\n'
-              '                storePassword = keystoreProperties.getProperty("storePassword")\\n'
-              '            }\\n'
-              '        }\\n'
-              '    }\\n\\n'
+              '    if (keystorePropertiesFile.exists()) {\n'
+              '        signingConfigs {\n'
+              '            create("release") {\n'
+              '                keyAlias = keystoreProperties.getProperty("keyAlias")\n'
+              '                keyPassword = keystoreProperties.getProperty("keyPassword")\n'
+              '                storeFile = file(keystoreProperties.getProperty("storeFile"))\n'
+              '                storePassword = keystoreProperties.getProperty("storePassword")\n'
+              '            }\n'
+              '        }\n'
+              '    }\n\n'
           )
           if 'create("release")' not in text:
               text = text.replace('    buildTypes {', signing_block + '    buildTypes {', 1)
