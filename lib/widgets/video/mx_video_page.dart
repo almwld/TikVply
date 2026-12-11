@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:screen_brightness/screen_brightness.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../models/video/video_model.dart';
@@ -44,6 +46,9 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   bool _completedSent = false;
   String? _error;
   double _subtitleFontSize = 20;
+  String? _edgeGestureMode;
+  double _edgeGestureStartValue = 0.5;
+  double _edgeGestureValue = 0.5;
   int _openGeneration = 0;
   Future<void> _pendingDeactivation = Future<void>.value();
   final Object _mediaOwner = Object();
@@ -357,6 +362,41 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     await _player.seek(bounded);
   }
 
+  Future<void> _beginEdgeGesture(DragStartDetails details) async {
+    final width = MediaQuery.sizeOf(context).width;
+    _edgeGestureMode = details.globalPosition.dx < width / 2
+        ? 'brightness'
+        : 'volume';
+    try {
+      _edgeGestureStartValue = _edgeGestureMode == 'brightness'
+          ? await ScreenBrightness.instance.application
+          : (_player.state.volume / 100).clamp(0.0, 1.0);
+    } catch (_) {
+      _edgeGestureStartValue = _edgeGestureMode == 'brightness'
+          ? 0.5
+          : (_player.state.volume / 100).clamp(0.0, 1.0);
+    }
+    _edgeGestureValue = _edgeGestureStartValue;
+    if (mounted) setState(() {});
+  }
+
+  void _updateEdgeGesture(DragUpdateDetails details) {
+    if (_edgeGestureMode == null || !widget.isActive) return;
+    final height = MediaQuery.sizeOf(context).height;
+    final change = -details.delta.dy / height;
+    _edgeGestureValue = (_edgeGestureValue + change).clamp(0.0, 1.0);
+    if (_edgeGestureMode == 'brightness') {
+      unawaited(ScreenBrightness.instance.setApplicationScreenBrightness(_edgeGestureValue));
+    } else {
+      unawaited(_player.setVolume(_edgeGestureValue * 100));
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _endEdgeGesture(DragEndDetails details) {
+    if (mounted) setState(() => _edgeGestureMode = null);
+  }
+
 
   Future<void> _pickExternalSubtitle() async {
     if (!widget.isActive || _failed) return;
@@ -632,12 +672,29 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
                       }
                     }
                   : null,
-              child: InteractiveViewer(
-                minScale: 1,
-                maxScale: 3,
-                scaleEnabled: true,
-                panEnabled: false,
-                child: Video(
+              child: RawGestureDetector(
+                gestures: {
+                  _EdgeVerticalDragGestureRecognizer:
+                      GestureRecognizerFactoryWithHandlers<
+                          _EdgeVerticalDragGestureRecognizer>(
+                    () => _EdgeVerticalDragGestureRecognizer()
+                      ..shouldClaim = (position) {
+                        final width = MediaQuery.sizeOf(context).width;
+                        return position.dx < width * 0.24 ||
+                            position.dx > width * 0.76;
+                      },
+                    (instance) => instance
+                      ..onStart = _beginEdgeGesture
+                      ..onUpdate = _updateEdgeGesture
+                      ..onEnd = _endEdgeGesture,
+                  ),
+                },
+                child: InteractiveViewer(
+                  minScale: 1,
+                  maxScale: 3,
+                  scaleEnabled: true,
+                  panEnabled: false,
+                  child: Video(
                   controller: _videoController,
                   fit: videoFit,
                   controls: AdaptiveVideoControls,
@@ -654,11 +711,45 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
                 textAlign: TextAlign.center,
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 44),
                   ),
+                  ),
                 ),
               ),
             ),
           // Show the loading shimmer only for the active player. PageView marks
           // every page inactive during a swipe, so no shimmer flashes between videos.
+          if (_edgeGestureMode != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.68),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _edgeGestureMode == 'brightness'
+                                ? Icons.brightness_6_rounded
+                                : Icons.volume_up_rounded,
+                            color: Colors.white,
+                            size: 30,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${(_edgeGestureValue * 100).round()}%',
+                            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (_loading && widget.isActive) const _VideoLoadingShimmer(),
           if (_failed) _FailureOverlay(message: _error, onRetry: _retry),
           if (widget.showSocialOverlay && !_loading && !_failed) ...[
@@ -729,6 +820,18 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+}
+
+class _EdgeVerticalDragGestureRecognizer
+    extends VerticalDragGestureRecognizer {
+  bool Function(Offset position)? shouldClaim;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (shouldClaim?.call(event.position) ?? false) {
+      super.addAllowedPointer(event);
+    }
   }
 }
 
