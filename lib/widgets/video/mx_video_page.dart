@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:file_picker/file_picker.dart';
 
@@ -56,6 +57,8 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
   final Object _mediaOwner = Object();
   late final AnimationController _enhancementController;
   bool _showEnhancementEffect = false;
+  bool _toolsExpanded = false;
+  bool _shuffleEnabled = false;
 
   VideoSettingsProvider get settings => context.read<VideoSettingsProvider>();
 
@@ -199,6 +202,10 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
       await _player.setRate(settings.playbackSpeed);
       await _player.setVolume(settings.muted ? 0 : 100);
       await _player.setPlaylistMode(settings.loop ? PlaylistMode.single : PlaylistMode.none);
+      final nativePlayer = _player.platform;
+      if (nativePlayer is NativePlayer) {
+        await nativePlayer.setProperty('hwdec', settings.hardwareDecoderEnabled ? 'auto' : 'no');
+      }
       await _applyVideoEnhancement();
       if (_player.state.playing) _updateWakeLock(true);
     } catch (error) {
@@ -277,10 +284,10 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
       await _player.setVolume(settings.muted ? 0 : 100);
       await _player.setPlaylistMode(settings.loop ? PlaylistMode.single : PlaylistMode.none);
 
-      // Reset a previous manual retry to automatic decoder selection.
+      // Respect the user's hardware-decoder preference.
       final platformPlayer = _player.platform;
       if (platformPlayer is NativePlayer) {
-        await platformPlayer.setProperty('hwdec', 'auto');
+        await platformPlayer.setProperty('hwdec', settings.hardwareDecoderEnabled ? 'auto' : 'no');
       }
       // Bound open() so unreadable media never leaves the loading shimmer stuck.
       await _player.open(Media(path), play: false).timeout(const Duration(seconds: 25));
@@ -371,7 +378,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
       await _player.stop();
       final platformPlayer = _player.platform;
       if (platformPlayer is NativePlayer) {
-        await platformPlayer.setProperty('hwdec', 'no');
+        await platformPlayer.setProperty('hwdec', settings.hardwareDecoderEnabled ? 'auto' : 'no');
       }
       await _player.open(Media(widget.video.videoUrl), play: false)
           .timeout(const Duration(seconds: 25));
@@ -970,6 +977,11 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
             ),
           ),
           Positioned(
+            top: MediaQuery.paddingOf(context).top + 126,
+            left: 8,
+            child: _buildToolsPanel(),
+          ),
+          Positioned(
             bottom: MediaQuery.paddingOf(context).bottom + 10,
             right: 10,
             child: IconButton.filledTonal(
@@ -1012,6 +1024,97 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
       ),
     );
   }
+
+  Widget _buildToolsPanel() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _toolButton(
+          icon: _toolsExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+          label: _toolsExpanded ? 'إخفاء الأدوات' : 'أدوات المشغل',
+          active: _toolsExpanded,
+          onTap: () => setState(() => _toolsExpanded = !_toolsExpanded),
+          strong: true,
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeInOutCubic,
+          alignment: Alignment.topCenter,
+          child: _toolsExpanded
+              ? ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .58),
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(22),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                          child: Container(
+                            width: 204,
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: .42),
+                              border: Border.all(color: Colors.white.withValues(alpha: .18)),
+                              borderRadius: BorderRadius.circular(22),
+                            ),
+                            child: Column(children: [
+                              _toolButton(icon: Icons.subtitles_outlined, label: 'الترجمة', onTap: _showSubtitleMenu),
+                              _toolButton(icon: Icons.auto_awesome_outlined, label: 'تحسين الصورة', active: settings.videoEnhancement != VideoEnhancement.off, onTap: _showEnhancementMenu),
+                              _toolButton(icon: Icons.play_circle_outline, label: 'التشغيل التلقائي', active: settings.autoplay, onTap: () => settings.setAutoplay(!settings.autoplay)),
+                              _toolButton(icon: Icons.headphones_rounded, label: 'التشغيل بالخلفية', active: settings.backgroundPlayback, onTap: () => settings.setBackgroundPlayback(!settings.backgroundPlayback)),
+                              _toolButton(icon: settings.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, label: settings.muted ? 'إلغاء الكتم' : 'كتم الصوت', active: settings.muted, onTap: () => settings.setMuted(!settings.muted)),
+                              _toolButton(icon: Icons.repeat_rounded, label: 'تكرار الفيديو', active: settings.loop, onTap: () => settings.setLoop(!settings.loop)),
+                              _toolButton(icon: Icons.shuffle_rounded, label: 'وضع عشوائي', active: _shuffleEnabled, onTap: () => setState(() => _shuffleEnabled = !_shuffleEnabled)),
+                              _toolButton(icon: Icons.memory_rounded, label: 'HW فك الترميز بالعتاد', active: settings.hardwareDecoderEnabled, onTap: () => settings.setHardwareDecoderEnabled(!settings.hardwareDecoderEnabled)),
+                              _toolButton(icon: Icons.speed_rounded, label: 'سرعة التشغيل', onTap: _showPlaybackSpeedMenu),
+                              _toolButton(icon: Icons.tune_rounded, label: 'أدوات التخصيص', onTap: _showPlaybackSpeedMenu),
+                              _toolButton(icon: Icons.cast_rounded, label: 'عكس الشاشة', onTap: () => _showToolNotice('يتطلب عكس الشاشة تكامل بث واستقبال وصلاحية عرض الشاشة على Android.')),
+                              _toolButton(icon: Icons.screenshot_monitor_rounded, label: 'لقطة شاشة', onTap: () => _showToolNotice('التقاط صورة مباشرة من سطح الفيديو يحتاج دعم التقاط من محرك العرض.')),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : const SizedBox(width: 204, height: 0),
+        ),
+      ],
+    );
+  }
+
+  Widget _toolButton({required IconData icon, required String label, required VoidCallback onTap, bool active = false, bool strong = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: (active || strong ? Colors.teal : Colors.white).withValues(alpha: active || strong ? .24 : .10),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Opacity(
+            opacity: active || strong ? 1 : .78,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              child: Row(children: [
+                Icon(icon, color: active ? Colors.tealAccent : Colors.white, size: 19),
+                const SizedBox(width: 9),
+                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))),
+                if (active) const Icon(Icons.check_circle, color: Colors.tealAccent, size: 15),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showToolNotice(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 4)));
+  }
+
 }
 
 class _EdgeVerticalDragGestureRecognizer
