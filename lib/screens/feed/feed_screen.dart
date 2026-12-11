@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:ui' show ImageFilter;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/feed_provider.dart';
@@ -23,11 +25,25 @@ class _MainScreenState extends State<MainScreen> {
   bool _bottomBarVisible = true;
   double _lastFeedPage = 0;
   bool _feedPageKnown = false;
+  bool _showIntroTour = false;
 
   @override
   void initState() {
     super.initState();
     _applyChrome();
+    _checkIntroTour();
+  }
+
+  Future<void> _checkIntroTour() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _showIntroTour = !(preferences.getBool('intro_tour_completed_v1') ?? false));
+  }
+
+  Future<void> _finishIntroTour() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('intro_tour_completed_v1', true);
+    if (mounted) setState(() => _showIntroTour = false);
   }
 
   void _applyChrome() {
@@ -98,7 +114,10 @@ class _MainScreenState extends State<MainScreen> {
         textDirection: TextDirection.rtl,
         child: Scaffold(
           extendBody: true,
-          body: PageView(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              PageView(
             controller: _pageController,
             physics: const NeverScrollableScrollPhysics(),
             onPageChanged: (index) {
@@ -111,6 +130,9 @@ class _MainScreenState extends State<MainScreen> {
               const SizedBox.shrink(),
               const NotificationsScreen(),
               const ProfileScreen(),
+              ],
+              ),
+              if (_showIntroTour) _GlassIntroTour(onFinish: _finishIntroTour),
             ],
           ),
           bottomNavigationBar: _bottomBarVisible
@@ -344,3 +366,134 @@ class _FeedScreenState extends State<FeedScreen> {
   Widget _emptyState(BuildContext context, VideoProvider videos) => Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.video_library_rounded, color: Colors.white, size: 74), const SizedBox(height: 18), const Text('مكتبة الفيديو فارغة', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800)), const SizedBox(height: 8), Text(videos.error ?? 'سيبحث التطبيق تلقائيًا عن فيديوهات الهاتف ويعرضها هنا.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 15, height: 1.5)), const SizedBox(height: 26), FilledButton.icon(onPressed: videos.refreshDeviceVideos, icon: const Icon(Icons.sync), label: const Text('تحديث مكتبة الهاتف'))])));
 }
 
+
+
+class _GlassIntroTour extends StatefulWidget {
+  const _GlassIntroTour({required this.onFinish});
+  final VoidCallback onFinish;
+
+  @override
+  State<_GlassIntroTour> createState() => _GlassIntroTourState();
+}
+
+class _GlassIntroTourState extends State<_GlassIntroTour> {
+  int _step = 0;
+
+  static const _steps = <({IconData icon, String tab, String title, String body})>[
+    (icon: Icons.home_rounded, tab: 'الرئيسية', title: 'الفيديوهات في مكان واحد', body: 'مرّر للأعلى والأسفل للتنقل بين الفيديوهات، واضغط على الفيديو للإيقاف أو التشغيل.'),
+    (icon: Icons.search_rounded, tab: 'اكتشف', title: 'اكتشف محتوى جديداً', body: 'ابحث عن الفيديوهات والحسابات واستكشف المحتوى الذي يهمك.'),
+    (icon: Icons.video_library_rounded, tab: 'مكتبة الفيديو', title: 'مكتبتك المحلية', body: 'افتح فيديوهات جهازك وتصفح المجلدات وشغّل ملفاتك بالمشغل المدمج.'),
+    (icon: Icons.notifications_rounded, tab: 'التنبيهات', title: 'ابقَ على اطلاع', body: 'تابع التنبيهات والتفاعلات الجديدة من مكان واحد.'),
+    (icon: Icons.person_rounded, tab: 'الملف الشخصي', title: 'مساحتك الشخصية', body: 'اعرض ملفك الشخصي ومحتواك وإعدادات حسابك.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final step = _steps[_step];
+    final size = MediaQuery.sizeOf(context);
+    return Material(
+      color: Colors.black.withValues(alpha: .58),
+      child: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Container(
+                  width: 440,
+                  constraints: BoxConstraints(maxHeight: size.height * .72),
+                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xDD172322)
+                        : const Color(0xDDF8FFFF),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: Colors.white.withValues(alpha: .34), width: 1.2),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .22), blurRadius: 34, offset: const Offset(0, 18))],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.auto_awesome_rounded, color: Color(0xFF13B8A6), size: 19),
+                          const SizedBox(width: 8),
+                          const Expanded(child: Text('جولة سريعة في Plytired', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800))),
+                          TextButton(onPressed: widget.onFinish, child: const Text('تخطي')),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        child: Container(
+                          key: ValueKey(_step),
+                          width: 78,
+                          height: 78,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF13B8A6).withValues(alpha: .13),
+                            border: Border.all(color: const Color(0xFF13B8A6).withValues(alpha: .35)),
+                          ),
+                          child: Icon(step.icon, size: 38, color: const Color(0xFF13B8A6)),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(step.tab, style: const TextStyle(color: Color(0xFF13B8A6), fontSize: 13, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 7),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: Text(step.title, key: ValueKey('title$_step'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+                      ),
+                      const SizedBox(height: 9),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: Text(step.body, key: ValueKey('body$_step'), textAlign: TextAlign.center, style: TextStyle(fontSize: 14, height: 1.65, color: Theme.of(context).textTheme.bodyMedium?.color?.withValues(alpha: .78))),
+                      ),
+                      const SizedBox(height: 22),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(_steps.length, (i) => AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: i == _step ? 22 : 7,
+                          height: 7,
+                          decoration: BoxDecoration(color: i == _step ? const Color(0xFF13B8A6) : Colors.grey.withValues(alpha: .38), borderRadius: BorderRadius.circular(8)),
+                        )),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          if (_step > 0)
+                            Expanded(child: OutlinedButton(onPressed: () => setState(() => _step--), child: const Text('السابق'))),
+                          if (_step > 0) const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0A8F83), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 13)),
+                              onPressed: () {
+                                if (_step == _steps.length - 1) {
+                                  widget.onFinish();
+                                } else {
+                                  setState(() => _step++);
+                                }
+                              },
+                              child: Text(_step == _steps.length - 1 ? 'ابدأ الاستخدام' : 'التالي'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text('${_step + 1} من ${_steps.length}', style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: .6))),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
