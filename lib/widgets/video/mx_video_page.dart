@@ -43,6 +43,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   Timer? _wakeTimer;
   bool _loading = true;
   bool _failed = false;
+  bool _softwareFallbackAttempted = false;
   bool _completedSent = false;
   String? _error;
   double _subtitleFontSize = 20;
@@ -86,10 +87,14 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     _errorSubscription = _player.stream.error.listen((message) {
       if (!mounted || !widget.isActive || message.isEmpty) return;
       debugPrint('TikVply media_kit error: $message');
+      if (!_softwareFallbackAttempted) {
+        unawaited(_retryWithSoftwareDecoder(message));
+        return;
+      }
       setState(() {
         _loading = false;
         _failed = true;
-        _error = message;
+        _error = _friendlyPlaybackError(message);
       });
     });
     if (widget.isActive) {
@@ -244,6 +249,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
       return;
     }
     _completedSent = false;
+    _softwareFallbackAttempted = false;
     setState(() {
       _loading = true;
       _failed = false;
@@ -263,20 +269,13 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
       await _player.setVolume(settings.muted ? 0 : 100);
       await _player.setPlaylistMode(settings.loop ? PlaylistMode.single : PlaylistMode.none);
 
-      // open() is deliberately bounded: an unreadable file must not keep the
-      // UI on a shimmer forever. libmpv performs the actual codec detection.
-      try {
-        await _player.open(Media(path), play: false).timeout(const Duration(seconds: 20));
-      } catch (hardwareError) {
-        // Retry once through software decoding when the device MediaCodec
-        // cannot initialize this stream. The original file is never modified.
-        debugPrint('TikVply hardware decode failed; retrying with software decode: $hardwareError');
-        final platformPlayer = _player.platform;
-        if (platformPlayer is NativePlayer) {
-          await platformPlayer.setProperty('hwdec', 'no');
-        }
-        await _player.open(Media(path), play: false).timeout(const Duration(seconds: 20));
+      // Reset a previous manual retry to automatic decoder selection.
+      final platformPlayer = _player.platform;
+      if (platformPlayer is NativePlayer) {
+        await platformPlayer.setProperty('hwdec', 'auto');
       }
+      // Bound open() so unreadable media never leaves the loading shimmer stuck.
+      await _player.open(Media(path), play: false).timeout(const Duration(seconds: 25));
 
       if (!mounted || !widget.isActive || generation != _openGeneration) {
         await _player.stop();
@@ -323,10 +322,75 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
       debugPrint('TikVply media_kit open failed: $error');
       debugPrintStack(stackTrace: stack);
       if (!mounted || !widget.isActive || generation != _openGeneration) return;
+      if (!_softwareFallbackAttempted) {
+        await _retryWithSoftwareDecoder(error.toString());
+        return;
+      }
       setState(() {
         _loading = false;
         _failed = true;
-        _error = 'تعذر تشغيل هذا الملف';
+        _error = _friendlyPlaybackError(error.toString());
+      });
+      _completeAfterFailure(generation);
+    }
+  }
+
+  String _friendlyPlaybackError(String message) {
+    final value = message.toLowerCase();
+    if (value.contains('permission') || value.contains('denied') || value.contains('access')) {
+      return 'لا يملك التطبيق صلاحية قراءة هذا الفيديو. تحقق من إذن الصور والفيديوهات.';
+    }
+    if (value.contains('network') || value.contains('http') || value.contains('connection') || value.contains('timeout')) {
+      return 'تعذر الوصول إلى الفيديو. تحقق من الاتصال أو صلاحية الرابط.';
+    }
+    if (value.contains('codec') || value.contains('decoder') || value.contains('format') || value.contains('unsupported')) {
+      return 'ترميز هذا الفيديو أو تنسيقه غير مدعوم على هذا الجهاز.';
+    }
+    return 'تعذر تشغيل الفيديو. قد يكون الملف تالفاً أو بصيغة/ترميز غير مدعوم.';
+  }
+
+  Future<void> _retryWithSoftwareDecoder(String reason) async {
+    if (_softwareFallbackAttempted || !mounted || !widget.isActive) return;
+    _softwareFallbackAttempted = true;
+    final generation = ++_openGeneration;
+    debugPrint('TikVply retrying media with software decoding: $reason');
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _error = null;
+    });
+    try {
+      await _player.stop();
+      final platformPlayer = _player.platform;
+      if (platformPlayer is NativePlayer) {
+        await platformPlayer.setProperty('hwdec', 'no');
+      }
+      await _player.open(Media(widget.video.videoUrl), play: false)
+          .timeout(const Duration(seconds: 25));
+      if (!mounted || !widget.isActive || generation != _openGeneration) return;
+      await _applyVideoEnhancement();
+      if (!mounted || !widget.isActive || generation != _openGeneration) return;
+      setState(() {
+        _loading = false;
+        _failed = false;
+      });
+      if (settings.autoplay) {
+        await _player.play();
+        if (!mounted || !widget.isActive || generation != _openGeneration) {
+          await _player.pause();
+          return;
+        }
+        _updateWakeLock(true);
+        await _syncMediaSession(true);
+      }
+    } catch (error, stack) {
+      debugPrint('TikVply software decoder retry failed: $error');
+      debugPrintStack(stackTrace: stack);
+      if (!mounted || !widget.isActive || generation != _openGeneration) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+        _error = _friendlyPlaybackError(error.toString());
       });
       _completeAfterFailure(generation);
     }
