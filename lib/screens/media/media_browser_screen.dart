@@ -378,7 +378,7 @@ class _MediaViewerState extends State<_MediaViewer> {
           itemBuilder: (_, index) => MxVideoPage(
             key: ValueKey(widget.videos[index].id),
             video: widget.videos[index],
-            isActive: !_isScrolling && index == _activeIndex,
+            isActive: index == _activeIndex,
             onCompleted: context.read<VideoSettingsProvider>().autoNext ? _next : null,
           ),
         ),
