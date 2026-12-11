@@ -283,7 +283,17 @@ class _FeedScreenState extends State<FeedScreen> {
               ),
             ),
           ),
-          Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: _topBar(context, videos))),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: _topBar(context, videos),
+              ),
+            ),
+          ),
         ]),
       );
     },
