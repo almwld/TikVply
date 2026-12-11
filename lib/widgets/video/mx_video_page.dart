@@ -343,6 +343,18 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     await _syncMediaSession(playing);
   }
 
+  Future<void> _seekBy(int seconds) async {
+    if (_failed || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
+    final target = _player.state.position + Duration(seconds: seconds);
+    final duration = _player.state.duration;
+    final bounded = target < Duration.zero
+        ? Duration.zero
+        : target > duration
+            ? duration
+            : target;
+    await _player.seek(bounded);
+  }
+
 
   Future<void> _pickExternalSubtitle() async {
     if (!widget.isActive || _failed) return;
@@ -601,6 +613,16 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
           // GPU work and avoids competing decoder/render pipelines while swiping.
           if (!_failed && widget.isActive)
             GestureDetector(
+              onHorizontalDragEnd: settings.gesturesEnabled
+                  ? (details) {
+                      final velocity = details.primaryVelocity ?? 0;
+                      if (velocity.abs() > 300) {
+                        unawaited(_seekBy(
+                          velocity < 0 ? settings.skipSeconds : -settings.skipSeconds,
+                        ));
+                      }
+                    }
+                  : null,
               onDoubleTap: widget.showSocialOverlay
                   ? () {
                       if (!widget.video.isLiked) {
