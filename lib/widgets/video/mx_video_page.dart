@@ -11,6 +11,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../models/video/video_model.dart';
 import '../../providers/video_settings_provider.dart';
 import '../../services/media_playback_service.dart';
+import '../../services/video_playback_coordinator.dart';
 
 /// Stable local-media player backed directly by libmpv through media_kit.
 /// This is intentionally separate from the legacy video_player screen so a
@@ -97,15 +98,21 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   }
 
   Future<void> _deactivatePlayer() async {
+    await VideoPlaybackCoordinator.release(_mediaOwner);
+    _updateWakeLock(false);
+  }
+
+  Future<void> _stopForHandoff() async {
+    _openGeneration++;
+    _wakeTimer?.cancel();
     try {
       await _player.pause();
       await _player.stop();
     } catch (error) {
-      debugPrint('TikVply media_kit deactivation failed: $error');
-    } finally {
-      await MediaPlaybackService.stopAndClear(_mediaOwner);
-      _updateWakeLock(false);
+      debugPrint('TikVply media_kit handoff failed: $error');
     }
+    await MediaPlaybackService.stopAndClear(_mediaOwner);
+    _updateWakeLock(false);
   }
 
   Future<void> _activatePlayer() async {
@@ -194,6 +201,11 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     final generation = ++_openGeneration;
     await _pendingDeactivation;
     if (!mounted || !widget.isActive || generation != _openGeneration) return;
+    await VideoPlaybackCoordinator.acquire(_mediaOwner, _stopForHandoff);
+    if (!mounted || !widget.isActive || generation != _openGeneration) {
+      await VideoPlaybackCoordinator.release(_mediaOwner);
+      return;
+    }
     _completedSent = false;
     setState(() {
       _loading = true;
@@ -320,9 +332,14 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     _errorSubscription?.cancel();
     _wakeTimer?.cancel();
     WakelockPlus.disable();
-    unawaited(MediaPlaybackService.stopAndClear(_mediaOwner));
-    _videoController.player.dispose();
+    unawaited(_disposePlayer());
     super.dispose();
+  }
+
+  Future<void> _disposePlayer() async {
+    await VideoPlaybackCoordinator.release(_mediaOwner);
+    await MediaPlaybackService.stopAndClear(_mediaOwner);
+    await _player.dispose();
   }
 
   @override
