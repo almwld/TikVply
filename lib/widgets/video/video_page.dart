@@ -10,6 +10,7 @@ import '../../models/video/video_model.dart';
 import '../../providers/feed_provider.dart';
 import '../../providers/video_settings_provider.dart';
 import '../../services/video_playback_state_service.dart';
+import '../../services/video_playback_coordinator.dart';
 import '../../services/media_playback_service.dart';
 import 'video_actions.dart';
 import 'video_info.dart';
@@ -72,7 +73,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
         unawaited(_activateAfterDeactivation());
       } else {
         _openGeneration++;
-        _pendingDeactivation = _deactivateController(c);
+        _pendingDeactivation = _deactivateController();
         _saveTimer?.cancel();
         WakelockPlus.disable();
         if (mounted) setState(() => _loading = false);
@@ -94,21 +95,46 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _deactivateController(VideoPlayerController? controller) async {
-    await MediaPlaybackService.stopAndClear(_mediaOwner);
-    if (controller == null) return;
-    try {
-      if (controller.value.isInitialized) {
-        await controller.pause();
-        _savePosition(controller.value.position);
-      }
-    } catch (error) {
-      debugPrint('TikVply player pause during deactivation failed: $error');
-    } finally {
+  Future<void> _deactivateController() async {
+    await VideoPlaybackCoordinator.release(_mediaOwner);
+  }
+
+  Future<void> _stopForHandoff() async {
+    _openGeneration++;
+    _saveTimer?.cancel();
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) {
       controller.removeListener(_listener);
-      if (identical(_controller, controller)) _controller = null;
-      await controller.dispose();
+      if (controller.value.isInitialized) {
+        try {
+          await _savePosition(controller.value.position);
+        } catch (error) {
+          debugPrint('TikVply playback position save during handoff failed: $error');
+        }
+        try {
+          if (controller.value.isPlaying) await controller.pause();
+        } catch (error) {
+          debugPrint('TikVply controller pause during handoff failed: $error');
+        }
+      }
+      try {
+        await controller.dispose();
+      } catch (error) {
+        debugPrint('TikVply controller disposal during handoff failed: $error');
+      }
     }
+    try {
+      await MediaPlaybackService.stopAndClear(_mediaOwner);
+    } catch (error) {
+      debugPrint('TikVply media session cleanup failed: $error');
+    }
+    try {
+      await WakelockPlus.disable();
+    } catch (error) {
+      debugPrint('TikVply wakelock cleanup failed: $error');
+    }
+    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _resumeActiveController(VideoPlayerController c) async {
@@ -164,6 +190,11 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (mounted && generation == _openGeneration) setState(() => _loading = true);
     await _pendingDeactivation;
     if (!mounted || generation != _openGeneration || !widget.isActive) return;
+    await VideoPlaybackCoordinator.acquire(_mediaOwner, _stopForHandoff);
+    if (!mounted || generation != _openGeneration || !widget.isActive) {
+      await VideoPlaybackCoordinator.release(_mediaOwner);
+      return;
+    }
     VideoPlayerController? controller;
     try {
       controller = _network
@@ -571,9 +602,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     _zoomController.removeListener(_onZoomChanged);
     _zoomController.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    c?.removeListener(_listener);
-    c?.dispose();
-    if (widget.isActive) unawaited(MediaPlaybackService.stopAndClear(_mediaOwner));
+    unawaited(VideoPlaybackCoordinator.release(_mediaOwner));
     WakelockPlus.disable();
     if (_fullscreen) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
