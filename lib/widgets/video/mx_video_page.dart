@@ -64,6 +64,9 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
   bool _showEnhancementEffect = false;
   bool _toolsExpanded = false;
   bool _shuffleEnabled = false;
+  bool _lifecycleBackgrounded = false;
+  bool _wasPlayingBeforeBackground = false;
+  Future<void> _lifecycleQueue = Future<void>.value();
   final GlobalKey _playerCaptureKey = GlobalKey();
 
   VideoSettingsProvider get settings => context.read<VideoSettingsProvider>();
@@ -720,26 +723,79 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
     await _open();
   }
 
+  Future<void> _enqueueLifecycleOperation(
+    Future<void> Function() operation,
+  ) {
+    final next = _lifecycleQueue.then((_) => operation());
+    _lifecycleQueue = next.catchError((Object error, StackTrace stackTrace) {
+      debugPrint('TikVply playback lifecycle operation failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    });
+    return next;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
-      if (!_player.state.playing) return;
-      if (!settings.backgroundPlayback) {
-        unawaited(_player.pause());
-        _updateWakeLock(false);
-        unawaited(MediaPlaybackService.stopAndClear(_mediaOwner));
-      } else {
-        unawaited(_syncMediaSession(true));
+
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      // Android may emit inactive and paused back-to-back. Capture the
+      // pre-background state only once, before the queued pause is executed.
+      if (!_lifecycleBackgrounded) {
+        _lifecycleBackgrounded = true;
+        _wasPlayingBeforeBackground = _player.state.playing;
       }
-    } else if (state == AppLifecycleState.resumed) {
-      if (_player.state.playing) {
-        unawaited(_syncMediaSession(true));
-        _updateWakeLock(true);
-      } else if (!_failed && settings.autoplay && VideoPlaybackCoordinator.owns(_mediaOwner)) {
-        unawaited(_player.play());
-        _updateWakeLock(true);
-      }
+
+      unawaited(_enqueueLifecycleOperation(() async {
+        if (!mounted ||
+            !widget.isActive ||
+            !VideoPlaybackCoordinator.owns(_mediaOwner)) {
+          return;
+        }
+
+        if (!settings.backgroundPlayback) {
+          if (_player.state.playing) await _player.pause();
+          _updateWakeLock(false);
+          await MediaPlaybackService.stopAndClear(_mediaOwner);
+        } else if (_player.state.playing) {
+          await _syncMediaSession(true);
+          _updateWakeLock(true);
+        }
+      }));
+      return;
+    }
+
+    if (state == AppLifecycleState.resumed && _lifecycleBackgrounded) {
+      unawaited(_enqueueLifecycleOperation(() async {
+        if (!mounted ||
+            !widget.isActive ||
+            !VideoPlaybackCoordinator.owns(_mediaOwner)) {
+          return;
+        }
+
+        // This runs after every queued background pause. Never decide whether
+        // to resume from a stale pre-pause playing flag.
+        final shouldResume =
+            _wasPlayingBeforeBackground || settings.autoplay;
+        _lifecycleBackgrounded = false;
+        _wasPlayingBeforeBackground = false;
+
+        if (shouldResume && !_failed) {
+          if (!_player.state.playing) await _player.play();
+          if (!mounted ||
+              !widget.isActive ||
+              !VideoPlaybackCoordinator.owns(_mediaOwner)) {
+            return;
+          }
+          final playing = _player.state.playing;
+          _updateWakeLock(playing);
+          await _syncMediaSession(playing);
+        } else {
+          _updateWakeLock(false);
+          await MediaPlaybackService.stopAndClear(_mediaOwner);
+        }
+      }));
     }
   }
 
