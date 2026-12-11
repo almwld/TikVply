@@ -136,7 +136,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   }
 
   Future<void> _handleMediaAction(String action) async {
-    if (!mounted || !widget.isActive) return;
+    if (!mounted || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
     switch (action) {
       case 'toggle':
         await _togglePlay();
@@ -157,7 +157,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   }
 
   Future<void> _applySettings() async {
-    if (!mounted || !widget.isActive || _failed) return;
+    if (!mounted || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner) || _failed) return;
     try {
       await _player.setRate(settings.playbackSpeed);
       await _player.setVolume(settings.muted ? 0 : 100);
@@ -451,7 +451,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!widget.isActive) return;
+    if (!widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
       if (!_player.state.playing) return;
       if (!settings.backgroundPlayback) {
@@ -465,7 +465,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
       if (_player.state.playing) {
         unawaited(_syncMediaSession(true));
         _updateWakeLock(true);
-      } else if (!_failed && settings.autoplay) {
+      } else if (!_failed && settings.autoplay && VideoPlaybackCoordinator.owns(_mediaOwner)) {
         unawaited(_player.play());
         _updateWakeLock(true);
       }
