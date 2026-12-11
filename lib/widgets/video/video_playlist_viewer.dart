@@ -26,7 +26,7 @@ class _VideoPlaylistViewerState extends State<VideoPlaylistViewer> {
   @override
   void initState() {
     super.initState();
-    _activeIndex = widget.initialIndex.clamp(0, widget.videos.length - 1);
+    _activeIndex = widget.videos.isEmpty ? 0 : widget.initialIndex.clamp(0, widget.videos.length - 1).toInt();
     _controller = PageController(initialPage: _activeIndex);
   }
 
@@ -57,7 +57,7 @@ class _VideoPlaylistViewerState extends State<VideoPlaylistViewer> {
                 ? (_controller.page?.round() ?? _activeIndex)
                 : _activeIndex;
             setState(() {
-              _activeIndex = page.clamp(0, widget.videos.length - 1);
+              _activeIndex = page.clamp(0, widget.videos.length - 1).toInt();
               _scrolling = false;
             });
           }
