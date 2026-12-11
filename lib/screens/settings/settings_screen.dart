@@ -47,7 +47,7 @@ class SettingsScreen extends StatelessWidget {
             Card(child: const ListTile(
               leading: Icon(Icons.movie_filter_outlined, color: AppColors.primary),
               title: Text('محرك تشغيل واسع الترميزات'),
-              subtitle: Text('TikVply يستخدم media_kit/libmpv خلف VideoPlayerController لدعم نطاق أوسع من صيغ وترميزات الفيديو والصوت.'),
+              subtitle: Text('Plytired video يستخدم media_kit/libmpv خلف VideoPlayerController لدعم نطاق أوسع من صيغ وترميزات الفيديو والصوت.'),
             )),
             _section('المكتبة والبيانات'),
             Card(child: Column(children: [
@@ -57,8 +57,8 @@ class SettingsScreen extends StatelessWidget {
             ])),
             _section('التطبيق'),
             Card(child: Column(children: [
-              ListTile(leading: const Icon(Icons.privacy_tip_outlined, color: AppColors.primary), title: const Text('الخصوصية'), trailing: const Icon(Icons.chevron_left), onTap: () => _info(context, 'الخصوصية', 'صلاحية الوسائط تستخدم لعرض ملفات الفيديو التي يسمح بها النظام. حذف العنصر من TikVply لا يحذف الملف الأصلي من الهاتف.')),
-              ListTile(leading: const Icon(Icons.info_outline, color: AppColors.primary), title: const Text('حول TikVply'), subtitle: const Text('مشغل فيديو احترافي • الإصدار 1.3.0'), trailing: const Icon(Icons.chevron_left), onTap: () => _info(context, 'TikVply', 'مشغل فيديو لاكتشاف وتشغيل وإدارة الوسائط المحلية.')),
+              ListTile(leading: const Icon(Icons.privacy_tip_outlined, color: AppColors.primary), title: const Text('الخصوصية'), trailing: const Icon(Icons.chevron_left), onTap: () => _info(context, 'الخصوصية', 'صلاحية الوسائط تستخدم لعرض ملفات الفيديو التي يسمح بها النظام. حذف العنصر من Plytired video لا يحذف الملف الأصلي من الهاتف.')),
+              ListTile(leading: const Icon(Icons.info_outline, color: AppColors.primary), title: const Text('حول Plytired video'), subtitle: const Text('مشغل فيديو احترافي • الإصدار 1.3.0'), trailing: const Icon(Icons.chevron_left), onTap: () => _info(context, 'Plytired video', 'مشغل فيديو لاكتشاف وتشغيل وإدارة الوسائط المحلية.')),
               ListTile(leading: const Icon(Icons.restore_outlined, color: AppColors.primary), title: const Text('إعادة إعدادات المشغل'), onTap: () => _reset(context, video)),
             ])),
           ],
@@ -67,7 +67,7 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Widget _header(BuildContext c) => Padding(padding: const EdgeInsets.fromLTRB(8, 4, 8, 10), child: Row(children: [Container(width: 50, height: 50, decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: .1), borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.settings_rounded, color: AppColors.primary, size: 27)), const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('إعدادات TikVply', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)), Text('تحكم فعلي بالمظهر والمشاهدة والأداء', style: TextStyle(color: Colors.grey))]))]));
+  Widget _header(BuildContext c) => Padding(padding: const EdgeInsets.fromLTRB(8, 4, 8, 10), child: Row(children: [Container(width: 50, height: 50, decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: .1), borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.settings_rounded, color: AppColors.primary, size: 27)), const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('إعدادات Plytired video', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)), Text('تحكم فعلي بالمظهر والمشاهدة والأداء', style: TextStyle(color: Colors.grey))]))]));
   Widget _section(String text) => Padding(padding: const EdgeInsets.fromLTRB(8, 18, 8, 7), child: Text(text, style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w800)));
   Widget _switch(IconData icon, String title, String sub, bool value, ValueChanged<bool> fn) => SwitchListTile.adaptive(secondary: Icon(icon, color: AppColors.primary), title: Text(title), subtitle: Text(sub), value: value, onChanged: fn);
   String _themeLabel(AppThemeMode mode) => switch (mode) { AppThemeMode.system => 'حسب الهاتف', AppThemeMode.light => 'فاتح', AppThemeMode.dark => 'داكن' };
