@@ -9,7 +9,7 @@ import '../notifications/notifications_screen.dart';
 import '../profile/profile_screen.dart';
 import '../search/search_screen.dart';
 import '../media/media_browser_screen.dart';
-import '../../widgets/video/video_page.dart';
+import '../../widgets/video/mx_video_page.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -275,10 +275,11 @@ class _FeedScreenState extends State<FeedScreen> {
               itemCount: videos.videos.length,
               allowImplicitScrolling: false,
               onPageChanged: (_) {},
-              itemBuilder: (_, i) => VideoPage(
+              itemBuilder: (_, i) => MxVideoPage(
                 key: ValueKey(videos.videos[i].id),
                 video: videos.videos[i],
                 isActive: widget.isTabActive && !_routeCovered && !_isScrolling && i == _activeIndex,
+                showSocialOverlay: true,
                 onCompleted: context.read<VideoSettingsProvider>().autoNext ? () => _openNext(videos) : null,
               ),
             ),
