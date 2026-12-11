@@ -197,7 +197,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     }
     if (playing) {
       await MediaPlaybackService.start(
-        title: widget.video.caption ?? 'TikVply',
+        title: widget.video.caption ?? 'Plytired video',
         playing: true,
         owner: _mediaOwner,
       );
