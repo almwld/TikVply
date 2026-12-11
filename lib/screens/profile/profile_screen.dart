@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
-import '../../widgets/video/video_page.dart';
+import '../../widgets/video/video_playlist_viewer.dart';
 import '../../widgets/app_bar/tikvply_app_bar.dart';
 import '../settings/settings_screen.dart';
 import 'edit_profile_screen.dart';
@@ -30,7 +30,7 @@ class ProfileScreen extends StatelessWidget {
             const SizedBox(height: 12),
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [Text('المتابعون ${auth.userStats.followersCount}'), Text('أتابع ${auth.userStats.followingCount}'), Text('الإعجابات ${auth.userStats.likesCount}')]),
             Padding(padding: const EdgeInsets.all(16), child: Row(children: [Expanded(child: FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EditProfileScreen())), icon: const Icon(Icons.edit), label: const Text('تعديل الملف')))])),
-            Expanded(child: videos.videos.isEmpty ? const Center(child: Text('لا يوجد محتوى بعد')) : GridView.builder(padding: const EdgeInsets.all(5), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4), itemCount: videos.videos.length, itemBuilder: (_, i) => InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPage(video: videos.videos[i]))), child: const ColoredBox(color: Color(0xFF102624), child: Icon(Icons.play_arrow, color: Colors.white))))),
+            Expanded(child: videos.videos.isEmpty ? const Center(child: Text('لا يوجد محتوى بعد')) : GridView.builder(padding: const EdgeInsets.all(5), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4), itemCount: videos.videos.length, itemBuilder: (_, i) => InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPlaylistViewer(videos: videos.videos, initialIndex: i))), child: const ColoredBox(color: Color(0xFF102624), child: Icon(Icons.play_arrow, color: Colors.white))))),
           ]);
         }),
       ),
