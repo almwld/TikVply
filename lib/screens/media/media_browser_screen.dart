@@ -352,7 +352,7 @@ class _MediaViewerState extends State<_MediaViewer> {
       final index = _controller.hasClients ? (_controller.page?.round() ?? _activeIndex) : _activeIndex;
       if (mounted) {
         setState(() {
-          _activeIndex = index.clamp(0, widget.videos.length - 1);
+          _activeIndex = index.clamp(0, widget.videos.length - 1).toInt();
           _isScrolling = false;
         });
       }
@@ -364,15 +364,6 @@ class _MediaViewerState extends State<_MediaViewer> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     body: Stack(children: [
-      Positioned(
-        top: MediaQuery.paddingOf(context).top + 8,
-        right: 54,
-        child: IconButton(
-          tooltip: _fullscreen ? 'الخروج من الوضع الأفقي' : 'تشغيل الفيديو أفقياً',
-          onPressed: _toggleFullscreen,
-          icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.screen_rotation_rounded, color: Colors.white, size: 28),
-        ),
-      ),
       NotificationListener<ScrollNotification>(
         onNotification: _handleScrollNotification,
         child: PageView.builder(
@@ -390,6 +381,15 @@ class _MediaViewerState extends State<_MediaViewer> {
             isActive: !_isScrolling && index == _activeIndex,
             onCompleted: context.read<VideoSettingsProvider>().autoNext ? _next : null,
           ),
+        ),
+      ),
+      Positioned(
+        top: MediaQuery.paddingOf(context).top + 8,
+        right: 54,
+        child: IconButton(
+          tooltip: _fullscreen ? 'الخروج من الوضع الأفقي' : 'تشغيل الفيديو أفقياً',
+          onPressed: _toggleFullscreen,
+          icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.screen_rotation_rounded, color: Colors.white, size: 28),
         ),
       ),
     ]),
