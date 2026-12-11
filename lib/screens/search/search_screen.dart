@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../services/video_thumbnail_service.dart';
 import '../../widgets/app_bar/tikvply_app_bar.dart';
-import '../../widgets/video/video_page.dart';
+import '../../widgets/video/video_playlist_viewer.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -26,7 +26,7 @@ class _SearchScreenState extends State<SearchScreen> {
           onRefresh: provider.refreshDeviceVideos,
           child: Column(children: [
             Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: TextField(onChanged: (v) => setState(() => query = v.trim().toLowerCase()), textInputAction: TextInputAction.search, decoration: InputDecoration(hintText: 'ابحث عن فيديو...', prefixIcon: const Icon(Icons.search_rounded), suffixIcon: query.isEmpty ? null : IconButton(onPressed: () => setState(() => query = ''), icon: const Icon(Icons.clear_rounded)), filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)))),
-            Expanded(child: list.isEmpty ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: const [SizedBox(height: 150), Center(child: Icon(Icons.search_off_rounded, size: 64, color: Colors.grey)), SizedBox(height: 12), Center(child: Text('لا توجد نتائج', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)))] ) : GridView.builder(padding: const EdgeInsets.all(6), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 6, mainAxisSpacing: 6, childAspectRatio: .68), itemCount: list.length, itemBuilder: (context, i) { final video = list[i]; return InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPage(video: video))), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: _Thumb(path: video.videoUrl))); })),
+            Expanded(child: list.isEmpty ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: const [SizedBox(height: 150), Center(child: Icon(Icons.search_off_rounded, size: 64, color: Colors.grey)), SizedBox(height: 12), Center(child: Text('لا توجد نتائج', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)))] ) : GridView.builder(padding: const EdgeInsets.all(6), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 6, mainAxisSpacing: 6, childAspectRatio: .68), itemCount: list.length, itemBuilder: (context, i) { final video = list[i]; return InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPlaylistViewer(videos: list, initialIndex: i))), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: _Thumb(path: video.videoUrl))); })),
           ]),
         );
       }),
