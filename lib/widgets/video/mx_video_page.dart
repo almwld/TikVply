@@ -70,10 +70,10 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     _videoController = VideoController(
       _player,
       configuration: const VideoControllerConfiguration(
-        // Prefer Android MediaCodec so supported H.264/HEVC streams are decoded
-        // by the device hardware instead of consuming the application CPU.
+        // Let libmpv select a compatible decoder per stream. Forcing MediaCodec
+        // can reject files that the software decoder could otherwise play.
         enableHardwareAcceleration: true,
-        hwdec: 'mediacodec',
+        hwdec: 'auto',
         scale: 1.0,
       ),
     );
