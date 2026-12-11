@@ -305,6 +305,19 @@ class _MediaViewerState extends State<_MediaViewer> {
   late final PageController _controller;
   late int _activeIndex;
   bool _isScrolling = false;
+  bool _fullscreen = false;
+
+  Future<void> _toggleFullscreen() async {
+    _fullscreen = !_fullscreen;
+    if (_fullscreen) {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -315,6 +328,10 @@ class _MediaViewerState extends State<_MediaViewer> {
 
   @override
   void dispose() {
+    if (_fullscreen) {
+      SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -347,6 +364,15 @@ class _MediaViewerState extends State<_MediaViewer> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     body: Stack(children: [
+      Positioned(
+        top: MediaQuery.paddingOf(context).top + 8,
+        right: 54,
+        child: IconButton(
+          tooltip: _fullscreen ? 'الخروج من الوضع الأفقي' : 'تشغيل الفيديو أفقياً',
+          onPressed: _toggleFullscreen,
+          icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.screen_rotation_rounded, color: Colors.white, size: 28),
+        ),
+      ),
       NotificationListener<ScrollNotification>(
         onNotification: _handleScrollNotification,
         child: PageView.builder(
