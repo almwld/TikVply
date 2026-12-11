@@ -304,7 +304,6 @@ class _MediaViewer extends StatefulWidget {
 class _MediaViewerState extends State<_MediaViewer> {
   late final PageController _controller;
   late int _activeIndex;
-  bool _isScrolling = false;
   bool _fullscreen = false;
 
   Future<void> _toggleFullscreen() async {
@@ -344,43 +343,28 @@ class _MediaViewerState extends State<_MediaViewer> {
       Navigator.of(context).maybePop();
     }
   }
-  bool _handleScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0) return false;
-    if (notification is ScrollStartNotification) {
-      if (!_isScrolling && mounted) setState(() => _isScrolling = true);
-    } else if (notification is ScrollEndNotification) {
-      final index = _controller.hasClients ? (_controller.page?.round() ?? _activeIndex) : _activeIndex;
-      if (mounted) {
-        setState(() {
-          _activeIndex = index.clamp(0, widget.videos.length - 1).toInt();
-          _isScrolling = false;
-        });
-      }
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     body: Stack(children: [
-      NotificationListener<ScrollNotification>(
-        onNotification: _handleScrollNotification,
-        child: PageView.builder(
-          scrollDirection: Axis.vertical,
-          controller: _controller,
-          allowImplicitScrolling: false,
-          onPageChanged: (index) {
-            if (_isScrolling) return;
-            if (mounted) setState(() => _activeIndex = index);
-          },
-          itemCount: widget.videos.length,
-          itemBuilder: (_, index) => MxVideoPage(
-            key: ValueKey(widget.videos[index].id),
-            video: widget.videos[index],
-            isActive: index == _activeIndex,
-            onCompleted: context.read<VideoSettingsProvider>().autoNext ? _next : null,
-          ),
+      PageView.builder(
+        scrollDirection: Axis.vertical,
+        controller: _controller,
+        allowImplicitScrolling: false,
+        onPageChanged: (index) {
+          // Activate the page as soon as PageView selects it. Waiting for a
+          // ScrollEnd notification can leave the old native player owning the
+          // playback lease after rapid consecutive swipes.
+          if (mounted && _activeIndex != index) {
+            setState(() => _activeIndex = index);
+          }
+        },
+        itemCount: widget.videos.length,
+        itemBuilder: (_, index) => MxVideoPage(
+          key: ValueKey(widget.videos[index].id),
+          video: widget.videos[index],
+          isActive: index == _activeIndex,
+          onCompleted: context.read<VideoSettingsProvider>().autoNext ? _next : null,
         ),
       ),
       Positioned(
