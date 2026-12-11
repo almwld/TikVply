@@ -301,7 +301,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   }
 
   Future<void> _togglePlay() async {
-    if (_failed || !widget.isActive) return;
+    if (_failed || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
     await _player.playOrPause();
     final playing = _player.state.playing;
     _updateWakeLock(playing);
