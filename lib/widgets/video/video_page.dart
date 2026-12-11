@@ -121,16 +121,24 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
         } catch (error) {
           debugPrint('TikVply playback position save during handoff failed: $error');
         }
+      }
+      var safeToHandoff = !initialized;
+      if (initialized) {
         try {
-          if (controller.value.isPlaying) await controller.pause();
+          await controller.pause();
+          safeToHandoff = true;
         } catch (error) {
           debugPrint('TikVply controller pause during handoff failed: $error');
         }
       }
       try {
         await controller.dispose();
+        safeToHandoff = true;
       } catch (error) {
         debugPrint('TikVply controller disposal during handoff failed: $error');
+      }
+      if (!safeToHandoff) {
+        throw StateError('تعذر إيقاف المشغل السابق؛ تم منع تشغيل مشغل آخر لتجنب التداخل');
       }
     }
     try {
