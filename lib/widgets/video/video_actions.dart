@@ -64,9 +64,9 @@ class VideoActions extends StatelessWidget {
     await provider.shareVideo(video.id);
     final file = File(video.videoUrl);
     if (await file.exists()) {
-      await Share.shareXFiles([XFile(file.path)], text: video.caption ?? 'فيديو من TikVply');
+      await Share.shareXFiles([XFile(file.path)], text: video.caption ?? 'فيديو من Plytired video');
     } else {
-      await Share.share(video.caption ?? 'فيديو من TikVply');
+      await Share.share(video.caption ?? 'فيديو من Plytired video');
     }
   }
 
@@ -75,7 +75,7 @@ class VideoActions extends StatelessWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('حذف الفيديو؟'),
-        content: const Text('سيتم إخفاء الفيديو من مكتبة TikVply. لن يتم حذف الملف الأصلي من جهازك.'),
+        content: const Text('سيتم إخفاء الفيديو من مكتبة Plytired video. لن يتم حذف الملف الأصلي من جهازك.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف')),
