@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
-  <title id="title">TikVply</title>
+  <title id="title">Tikreelsd Player</title>
   <defs>
     <linearGradient id="playGradient" x1="112" y1="92" x2="402" y2="420" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#20C9B5"/>
