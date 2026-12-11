@@ -79,7 +79,7 @@ class VideoProvider extends ChangeNotifier {
       final oldPaths = _allVideos.map((v) => v.videoUrl).toSet();
       final paths = await _deviceMediaService.scanAllVideos();
       if (_deviceMediaService.permissionDenied) {
-        _error = 'يحتاج TikVply إلى إذن الوصول إلى فيديوهات الهاتف';
+        _error = 'يحتاج Plytired video إلى إذن الوصول إلى فيديوهات الهاتف';
         return;
       }
       final newPaths = paths.toSet();

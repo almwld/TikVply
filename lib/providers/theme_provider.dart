@@ -5,8 +5,8 @@ enum AppThemeMode { system, light, dark }
 
 class ThemeProvider extends ChangeNotifier {
   static const String _themeKey = 'theme_mode';
-  // TikVply opens in the branded light theme unless the user explicitly chooses another mode.
-  AppThemeMode _mode = AppThemeMode.light;
+  // TikVply's official first-launch appearance is dark; explicit user choices remain respected.
+  AppThemeMode _mode = AppThemeMode.dark;
 
   AppThemeMode get mode => _mode;
   bool get isDarkMode => _mode == AppThemeMode.dark;
@@ -23,10 +23,10 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> _loadTheme() async {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getString(_themeKey);
-    // Missing preference = branded light theme.
+    // Missing or invalid preference = the official dark appearance.
     _mode = value == null
-        ? AppThemeMode.light
-        : AppThemeMode.values.firstWhere((item) => item.name == value, orElse: () => AppThemeMode.light);
+        ? AppThemeMode.dark
+        : AppThemeMode.values.firstWhere((item) => item.name == value, orElse: () => AppThemeMode.dark);
     notifyListeners();
   }
 

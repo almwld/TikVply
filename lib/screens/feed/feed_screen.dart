@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:ui' show ImageFilter;
+import 'dart:math' as math;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
-import 'package:shimmer/shimmer.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/feed_provider.dart';
 import '../../providers/notification_provider.dart';
@@ -10,7 +12,7 @@ import '../notifications/notifications_screen.dart';
 import '../profile/profile_screen.dart';
 import '../search/search_screen.dart';
 import '../media/media_browser_screen.dart';
-import '../../widgets/video/video_page.dart';
+import '../../widgets/video/mx_video_page.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -24,11 +26,25 @@ class _MainScreenState extends State<MainScreen> {
   bool _bottomBarVisible = true;
   double _lastFeedPage = 0;
   bool _feedPageKnown = false;
+  bool _showIntroTour = false;
 
   @override
   void initState() {
     super.initState();
     _applyChrome();
+    _checkIntroTour();
+  }
+
+  Future<void> _checkIntroTour() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _showIntroTour = !(preferences.getBool('intro_tour_completed_v1') ?? false));
+  }
+
+  Future<void> _finishIntroTour() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('intro_tour_completed_v1', true);
+    if (mounted) setState(() => _showIntroTour = false);
   }
 
   void _applyChrome() {
@@ -68,7 +84,16 @@ class _MainScreenState extends State<MainScreen> {
 
   void _onTabTapped(int index) {
     if (index == 2) {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MediaBrowserScreen()));
+      final previousIndex = _currentIndex;
+      setState(() => _currentIndex = 2);
+      _pageController.jumpToPage(2);
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const MediaBrowserScreen()))
+          .whenComplete(() {
+        if (!mounted) return;
+        setState(() => _currentIndex = previousIndex);
+        _pageController.jumpToPage(previousIndex);
+      });
       return;
     }
     _setBottomBarVisible(true);
@@ -90,7 +115,10 @@ class _MainScreenState extends State<MainScreen> {
         textDirection: TextDirection.rtl,
         child: Scaffold(
           extendBody: true,
-          body: PageView(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              PageView(
             controller: _pageController,
             physics: const NeverScrollableScrollPhysics(),
             onPageChanged: (index) {
@@ -98,11 +126,14 @@ class _MainScreenState extends State<MainScreen> {
               _setBottomBarVisible(true);
             },
             children: [
-              FeedScreen(onVerticalPageChanged: _onFeedPageChanged),
+              FeedScreen(onVerticalPageChanged: _onFeedPageChanged, isTabActive: _currentIndex == 0),
               const SearchScreen(),
               const SizedBox.shrink(),
               const NotificationsScreen(),
               const ProfileScreen(),
+              ],
+              ),
+              if (_showIntroTour) _GlassIntroTour(onFinish: _finishIntroTour),
             ],
           ),
           bottomNavigationBar: _bottomBarVisible
@@ -182,8 +213,9 @@ class _MainScreenState extends State<MainScreen> {
 }
 
 class FeedScreen extends StatefulWidget {
-  const FeedScreen({super.key, this.onVerticalPageChanged});
+  const FeedScreen({super.key, this.onVerticalPageChanged, this.isTabActive = true});
   final ValueChanged<double>? onVerticalPageChanged;
+  final bool isTabActive;
   @override
   State<FeedScreen> createState() => _FeedScreenState();
 }
@@ -193,6 +225,24 @@ class _FeedScreenState extends State<FeedScreen> {
   bool _following = false;
   bool _isScrolling = false;
   int _activeIndex = 0;
+  bool _routeCovered = false;
+  bool _shufflePlayback = false;
+  bool _landscapeMode = false;
+
+  Future<void> _toggleLandscapeMode() async {
+    // Use the actual viewport orientation so the control always reverses.
+    final isCurrentlyLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final shouldLandscape = !isCurrentlyLandscape;
+    _landscapeMode = shouldLandscape;
+    if (shouldLandscape) {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -202,6 +252,10 @@ class _FeedScreenState extends State<FeedScreen> {
 
   @override
   void dispose() {
+    if (_landscapeMode) {
+      SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _controller.removeListener(_handleVerticalScroll);
     _controller.dispose();
     super.dispose();
@@ -211,9 +265,27 @@ class _FeedScreenState extends State<FeedScreen> {
     if (_controller.hasClients && _controller.page != null) widget.onVerticalPageChanged?.call(_controller.page!);
   }
 
+  Future<void> _openMediaBrowser() async {
+    if (!mounted || _routeCovered) return;
+    setState(() => _routeCovered = true);
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const MediaBrowserScreen()),
+      );
+    } finally {
+      if (mounted) setState(() => _routeCovered = false);
+    }
+  }
+
   void _openNext(VideoProvider videos) {
-    final next = _activeIndex + 1;
-    if (next < videos.videos.length && _controller.hasClients) {
+    if (videos.videos.isEmpty || !_controller.hasClients) return;
+    var next = _activeIndex + 1;
+    if (_shufflePlayback && videos.videos.length > 1) {
+      final choices = List<int>.generate(videos.videos.length, (index) => index)
+        ..remove(_activeIndex);
+      next = choices[math.Random().nextInt(choices.length)];
+    }
+    if (next < videos.videos.length) {
       _controller.animateToPage(next, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
     }
   }
@@ -221,7 +293,7 @@ class _FeedScreenState extends State<FeedScreen> {
   @override
   Widget build(BuildContext context) => Consumer<VideoProvider>(
     builder: (context, videos, _) {
-      if (videos.isLoading && videos.videos.isEmpty) return const _FeedLoadingShimmer();
+      if (videos.isLoading && videos.videos.isEmpty) return const ColoredBox(color: Colors.black, child: Center(child: CircularProgressIndicator(color: Colors.white70)));
       return ColoredBox(
         color: Colors.black,
         child: Stack(fit: StackFit.expand, children: [
@@ -252,16 +324,52 @@ class _FeedScreenState extends State<FeedScreen> {
               physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
               itemCount: videos.videos.length,
               allowImplicitScrolling: false,
-              onPageChanged: (_) {},
-              itemBuilder: (_, i) => VideoPage(
+              onPageChanged: (index) {
+                if (!mounted) return;
+                setState(() => _activeIndex = index);
+                videos.setCurrentIndex(index);
+              },
+              itemBuilder: (_, i) => MxVideoPage(
                 key: ValueKey(videos.videos[i].id),
                 video: videos.videos[i],
-                isActive: !_isScrolling && i == _activeIndex,
+                isActive: widget.isTabActive && !_routeCovered && i == _activeIndex,
+                showSocialOverlay: true,
+                onShuffleChanged: (enabled) { if (mounted) setState(() => _shufflePlayback = enabled); },
                 onCompleted: context.read<VideoSettingsProvider>().autoNext ? () => _openNext(videos) : null,
               ),
             ),
           ),
-          Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: _topBar(context, videos))),
+          Positioned(
+            bottom: MediaQuery.paddingOf(context).bottom + 62,
+            left: 10,
+            child: Material(
+              color: Colors.black54,
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: (MediaQuery.orientationOf(context) == Orientation.landscape || _landscapeMode)
+                    ? 'العودة للوضع العمودي'
+                    : 'عرض الفيديو أفقياً',
+                onPressed: _toggleLandscapeMode,
+                icon: Icon(
+                  (MediaQuery.orientationOf(context) == Orientation.landscape || _landscapeMode)
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.screen_rotation_rounded,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: _topBar(context, videos),
+              ),
+            ),
+          ),
         ]),
       );
     },
@@ -270,8 +378,8 @@ class _FeedScreenState extends State<FeedScreen> {
   Widget _topBar(BuildContext context, VideoProvider videos) => SizedBox(
     height: 68,
     child: Stack(alignment: Alignment.topCenter, children: [
-      PositionedDirectional(start: 10, top: 6, child: _topIconButton(tooltip: 'تحديث فيديوهات الهاتف', icon: videos.isRefreshing ? null : Icons.sync_rounded, onPressed: videos.isRefreshing ? null : videos.refreshDeviceVideos, child: videos.isRefreshing ? const SizedBox(width: 19, height: 19, child: _MiniShimmer()) : null)),
-      PositionedDirectional(end: 10, top: 6, child: _topIconButton(tooltip: 'مكتبة الفيديو', icon: Icons.video_library_rounded, onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MediaBrowserScreen())))),
+      PositionedDirectional(start: 10, top: 6, child: _topIconButton(tooltip: 'تحديث فيديوهات الهاتف', icon: videos.isRefreshing ? null : Icons.sync_rounded, onPressed: videos.isRefreshing ? null : videos.refreshDeviceVideos, child: videos.isRefreshing ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70)) : null)),
+      PositionedDirectional(end: 10, top: 6, child: _topIconButton(tooltip: 'مكتبة الفيديو', icon: Icons.video_library_rounded, onPressed: _openMediaBrowser)),
       Center(child: Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4), decoration: BoxDecoration(color: Colors.black.withValues(alpha: .28), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white.withValues(alpha: .10))), child: Row(mainAxisSize: MainAxisSize.min, children: [_tab(context, 'لك', !_following, () => setState(() => _following = false)), const SizedBox(width: 2), _tab(context, 'أتابع', _following, () => setState(() => _following = true))]))),
     ]),
   );
@@ -281,5 +389,134 @@ class _FeedScreenState extends State<FeedScreen> {
   Widget _emptyState(BuildContext context, VideoProvider videos) => Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.video_library_rounded, color: Colors.white, size: 74), const SizedBox(height: 18), const Text('مكتبة الفيديو فارغة', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800)), const SizedBox(height: 8), Text(videos.error ?? 'سيبحث التطبيق تلقائيًا عن فيديوهات الهاتف ويعرضها هنا.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 15, height: 1.5)), const SizedBox(height: 26), FilledButton.icon(onPressed: videos.refreshDeviceVideos, icon: const Icon(Icons.sync), label: const Text('تحديث مكتبة الهاتف'))])));
 }
 
-class _FeedLoadingShimmer extends StatelessWidget { const _FeedLoadingShimmer(); @override Widget build(BuildContext context) => Shimmer.fromColors(baseColor: const Color(0xFF101817), highlightColor: const Color(0xFF2B3836), period: const Duration(milliseconds: 1150), child: Stack(fit: StackFit.expand, children: [const ColoredBox(color: Color(0xFF171F1E)), Center(child: Container(width: 88, height: 88, decoration: const BoxDecoration(color: Color(0xFF26302F), shape: BoxShape.circle))), Positioned(left: 16, right: 88, bottom: 110, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Container(width: 200, height: 15, decoration: BoxDecoration(color: Color(0xFF293331), borderRadius: BorderRadius.circular(8))), const SizedBox(height: 10), Container(width: 145, height: 12, decoration: BoxDecoration(color: Color(0xFF293331), borderRadius: BorderRadius.circular(8))), const SizedBox(height: 9), Container(width: 225, height: 9, decoration: BoxDecoration(color: Color(0xFF293331), borderRadius: BorderRadius.circular(6)))])), Positioned(right: 14, bottom: 130, child: Column(children: [for (var i = 0; i < 4; i++) Padding(padding: const EdgeInsets.only(bottom: 15), child: Container(width: 45, height: 45, decoration: const BoxDecoration(color: Color(0xFF293331), shape: BoxShape.circle)))]))])); }
-class _MiniShimmer extends StatelessWidget { const _MiniShimmer(); @override Widget build(BuildContext context) => Shimmer.fromColors(baseColor: Colors.white38, highlightColor: Colors.white, child: const CircleAvatar(radius: 9, backgroundColor: Colors.white)); }
+
+
+class _GlassIntroTour extends StatefulWidget {
+  const _GlassIntroTour({required this.onFinish});
+  final VoidCallback onFinish;
+
+  @override
+  State<_GlassIntroTour> createState() => _GlassIntroTourState();
+}
+
+class _GlassIntroTourState extends State<_GlassIntroTour> {
+  int _step = 0;
+
+  static const _steps = <({IconData icon, String tab, String title, String body})>[
+    (icon: Icons.home_rounded, tab: 'الرئيسية', title: 'الفيديوهات في مكان واحد', body: 'مرّر للأعلى والأسفل للتنقل بين الفيديوهات، واضغط على الفيديو للإيقاف أو التشغيل.'),
+    (icon: Icons.search_rounded, tab: 'اكتشف', title: 'اكتشف محتوى جديداً', body: 'ابحث عن الفيديوهات والحسابات واستكشف المحتوى الذي يهمك.'),
+    (icon: Icons.video_library_rounded, tab: 'مكتبة الفيديو', title: 'مكتبتك المحلية', body: 'افتح فيديوهات جهازك وتصفح المجلدات وشغّل ملفاتك بالمشغل المدمج.'),
+    (icon: Icons.notifications_rounded, tab: 'التنبيهات', title: 'ابقَ على اطلاع', body: 'تابع التنبيهات والتفاعلات الجديدة من مكان واحد.'),
+    (icon: Icons.person_rounded, tab: 'الملف الشخصي', title: 'مساحتك الشخصية', body: 'اعرض ملفك الشخصي ومحتواك وإعدادات حسابك.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final step = _steps[_step];
+    final size = MediaQuery.sizeOf(context);
+    return Material(
+      color: Colors.black.withValues(alpha: .58),
+      child: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Container(
+                  width: 440,
+                  constraints: BoxConstraints(maxHeight: size.height * .72),
+                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xDD172322)
+                        : const Color(0xDDF8FFFF),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: Colors.white.withValues(alpha: .34), width: 1.2),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .22), blurRadius: 34, offset: const Offset(0, 18))],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.auto_awesome_rounded, color: Color(0xFF13B8A6), size: 19),
+                          const SizedBox(width: 8),
+                          const Expanded(child: Text('جولة سريعة في Plytired', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800))),
+                          TextButton(onPressed: widget.onFinish, child: const Text('تخطي')),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        child: Container(
+                          key: ValueKey(_step),
+                          width: 78,
+                          height: 78,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF13B8A6).withValues(alpha: .13),
+                            border: Border.all(color: const Color(0xFF13B8A6).withValues(alpha: .35)),
+                          ),
+                          child: Icon(step.icon, size: 38, color: const Color(0xFF13B8A6)),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(step.tab, style: const TextStyle(color: Color(0xFF13B8A6), fontSize: 13, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 7),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: Text(step.title, key: ValueKey('title$_step'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+                      ),
+                      const SizedBox(height: 9),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: Text(step.body, key: ValueKey('body$_step'), textAlign: TextAlign.center, style: TextStyle(fontSize: 14, height: 1.65, color: Theme.of(context).textTheme.bodyMedium?.color?.withValues(alpha: .78))),
+                      ),
+                      const SizedBox(height: 22),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(_steps.length, (i) => AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: i == _step ? 22 : 7,
+                          height: 7,
+                          decoration: BoxDecoration(color: i == _step ? const Color(0xFF13B8A6) : Colors.grey.withValues(alpha: .38), borderRadius: BorderRadius.circular(8)),
+                        )),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          if (_step > 0)
+                            Expanded(child: OutlinedButton(onPressed: () => setState(() => _step--), child: const Text('السابق'))),
+                          if (_step > 0) const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0A8F83), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 13)),
+                              onPressed: () {
+                                if (_step == _steps.length - 1) {
+                                  widget.onFinish();
+                                } else {
+                                  setState(() => _step++);
+                                }
+                              },
+                              child: Text(_step == _steps.length - 1 ? 'ابدأ الاستخدام' : 'التالي'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text('${_step + 1} من ${_steps.length}', style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: .6))),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

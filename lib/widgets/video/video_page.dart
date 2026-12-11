@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:shimmer/shimmer.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../core/constants/app_colors.dart';
@@ -11,6 +10,7 @@ import '../../models/video/video_model.dart';
 import '../../providers/feed_provider.dart';
 import '../../providers/video_settings_provider.dart';
 import '../../services/video_playback_state_service.dart';
+import '../../services/video_playback_coordinator.dart';
 import '../../services/media_playback_service.dart';
 import 'video_actions.dart';
 import 'video_info.dart';
@@ -44,9 +44,14 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   Duration? _a;
   Duration? _b;
   int? _sleepMinutes;
+  double? _scrubPositionMs;
+  bool _abSeeking = false;
   final Object _mediaOwner = Object();
   int _openGeneration = 0;
   Future<void> _controlQueue = Future<void>.value();
+  Future<void> _pendingDeactivation = Future<void>.value();
+  Future<void> _lifecycleQueue = Future<void>.value();
+  bool _resumeAfterLifecycle = false;
 
   VideoSettingsProvider get settings => context.read<VideoSettingsProvider>();
   bool get _network => widget.video.videoUrl.startsWith('http://') || widget.video.videoUrl.startsWith('https://');
@@ -65,24 +70,11 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   void didUpdateWidget(covariant VideoPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive != oldWidget.isActive) {
-      final c = _controller;
       if (widget.isActive) {
-        MediaPlaybackService.setActiveHandler(_handleMediaAction, owner: _mediaOwner);
-        if (c == null || !c.value.isInitialized) {
-          _open();
-        } else if (settings.autoplay && !c.value.isPlaying) {
-          unawaited(_resumeActiveController(c));
-        }
+        unawaited(_activateAfterDeactivation());
       } else {
         _openGeneration++;
-        unawaited(MediaPlaybackService.stopAndClear(_mediaOwner));
-        if (c != null) {
-          c.pause();
-          if (c.value.isInitialized) _savePosition(c.value.position);
-          c.removeListener(_listener);
-          c.dispose();
-          _controller = null;
-        }
+        _pendingDeactivation = _deactivateController();
         _saveTimer?.cancel();
         WakelockPlus.disable();
         if (mounted) setState(() => _loading = false);
@@ -90,13 +82,87 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _activateAfterDeactivation() async {
+    await _pendingDeactivation;
+    if (!mounted || !widget.isActive) return;
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) {
+      await _open();
+      return;
+    }
+    MediaPlaybackService.setActiveHandler(_handleMediaAction, owner: _mediaOwner);
+    if (settings.autoplay && !controller.value.isPlaying) {
+      await _resumeActiveController(controller);
+    }
+  }
+
+  Future<void> _deactivateController() async {
+    await VideoPlaybackCoordinator.release(_mediaOwner);
+  }
+
+  Future<void> _stopForHandoff() async {
+    _openGeneration++;
+    _saveTimer?.cancel();
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) {
+      try {
+        controller.removeListener(_listener);
+      } catch (error) {
+        debugPrint('TikVply listener removal during handoff failed: $error');
+      }
+      var initialized = false;
+      try {
+        initialized = controller.value.isInitialized;
+      } catch (error) {
+        debugPrint('TikVply controller state during handoff unavailable: $error');
+      }
+      if (initialized) {
+        try {
+          await _savePosition(controller.value.position);
+        } catch (error) {
+          debugPrint('TikVply playback position save during handoff failed: $error');
+        }
+      }
+      var safeToHandoff = !initialized;
+      if (initialized) {
+        try {
+          await controller.pause();
+          safeToHandoff = true;
+        } catch (error) {
+          debugPrint('TikVply controller pause during handoff failed: $error');
+        }
+      }
+      try {
+        await controller.dispose();
+        safeToHandoff = true;
+      } catch (error) {
+        debugPrint('TikVply controller disposal during handoff failed: $error');
+      }
+      if (!safeToHandoff) {
+        throw StateError('تعذر إيقاف المشغل السابق؛ تم منع تشغيل مشغل آخر لتجنب التداخل');
+      }
+    }
+    try {
+      await MediaPlaybackService.stopAndClear(_mediaOwner);
+    } catch (error) {
+      debugPrint('TikVply media session cleanup failed: $error');
+    }
+    try {
+      await WakelockPlus.disable();
+    } catch (error) {
+      debugPrint('TikVply wakelock cleanup failed: $error');
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
   Future<void> _resumeActiveController(VideoPlayerController c) async {
-    if (!mounted || !widget.isActive || !c.value.isInitialized) return;
+    if (!mounted || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner) || !c.value.isInitialized) return;
     await c.play();
     if (!mounted || !widget.isActive || !identical(_controller, c)) return;
     _lastPlaying = c.value.isPlaying;
     await _syncWakelock();
-    await MediaPlaybackService.start(title: widget.video.caption ?? 'TikVply', playing: _lastPlaying, owner: _mediaOwner);
+    await MediaPlaybackService.start(title: widget.video.caption ?? 'Plytired video', playing: _lastPlaying, owner: _mediaOwner);
   }
 
   Future<void> _handleMediaAction(String action) async {
@@ -141,14 +207,21 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       await previous.dispose();
     }
     if (mounted && generation == _openGeneration) setState(() => _loading = true);
+    await _pendingDeactivation;
+    if (!mounted || generation != _openGeneration || !widget.isActive) return;
+    await VideoPlaybackCoordinator.acquire(_mediaOwner, _stopForHandoff);
+    if (!mounted || generation != _openGeneration || !widget.isActive) {
+      await VideoPlaybackCoordinator.release(_mediaOwner);
+      return;
+    }
     VideoPlayerController? controller;
     try {
       controller = _network
-          ? VideoPlayerController.networkUrl(Uri.parse(widget.video.videoUrl), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true, mixWithOthers: false))
-          : VideoPlayerController.file(File(widget.video.videoUrl), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true, mixWithOthers: false));
+          ? VideoPlayerController.networkUrl(Uri.parse(widget.video.videoUrl), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: false, mixWithOthers: false))
+          : VideoPlayerController.file(File(widget.video.videoUrl), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: false, mixWithOthers: false));
       _controller = controller;
       controller.addListener(_listener);
-      await controller.initialize();
+      await controller.initialize().timeout(const Duration(seconds: 20));
       if (!controller.value.isInitialized || controller.value.duration <= Duration.zero) throw StateError('invalid video');
       await _applySettings();
       final saved = await _playback.loadPosition(widget.video.id);
@@ -222,8 +295,9 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     }
     final position = c.value.position;
     final duration = c.value.duration;
-    if (_a != null && _b != null && position >= _b! - const Duration(milliseconds: 100)) {
-      c.seekTo(_a!);
+    if (_a != null && _b != null && position >= _b! - const Duration(milliseconds: 100) && !_abSeeking) {
+      _abSeeking = true;
+      unawaited(_seekTo(_a!).whenComplete(() => _abSeeking = false));
       return;
     }
     if (!settings.loop && !_completionSent && duration > Duration.zero && position >= duration - const Duration(milliseconds: 250)) {
@@ -243,7 +317,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
     await MediaPlaybackService.start(
-      title: widget.video.caption ?? 'TikVply',
+      title: widget.video.caption ?? 'Plytired video',
       playing: c.value.isPlaying,
       owner: _mediaOwner,
     );
@@ -289,18 +363,41 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (!widget.isActive) return;
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
+
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
       _savePosition(c.value.position);
       if (!settings.backgroundPlayback && !_inPip) {
-        unawaited(_pauseForBackground(c));
+        // Remember only playback that was actually running before the app left
+        // the foreground. The resume callback waits for the pause to finish.
+        _resumeAfterLifecycle = c.value.isPlaying;
+        _lifecycleQueue = _lifecycleQueue.then((_) async {
+          if (!mounted || !widget.isActive || !identical(_controller, c)) return;
+          await _pauseForBackground(c);
+        }).catchError((_) {});
       } else {
         unawaited(_syncWakelock());
       }
     } else if (state == AppLifecycleState.resumed) {
       _inPip = false;
-      unawaited(_syncWakelock());
-      unawaited(_syncMediaSession());
+      unawaited(_restoreAfterLifecycle(c));
     }
+  }
+
+  Future<void> _restoreAfterLifecycle(VideoPlayerController c) async {
+    await _lifecycleQueue;
+    if (!mounted || !widget.isActive || !identical(_controller, c) ||
+        !c.value.isInitialized || !VideoPlaybackCoordinator.owns(_mediaOwner)) {
+      return;
+    }
+
+    final shouldResume = _resumeAfterLifecycle;
+    _resumeAfterLifecycle = false;
+    if (shouldResume && settings.autoplay && !c.value.isPlaying) {
+      await _resumeActiveController(c);
+      return;
+    }
+    await _syncWakelock();
+    await _syncMediaSession();
   }
 
   Future<void> _pauseForBackground(VideoPlayerController c) async {
@@ -333,7 +430,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
 
   Future<void> _playOnly() => _enqueueControl(() async {
     final c = _controller;
-    if (_locked || c == null || !c.value.isInitialized || !widget.isActive) return;
+    if (_locked || c == null || !c.value.isInitialized || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
     if (!c.value.isPlaying) await c.play();
     if (!mounted || !widget.isActive || !identical(_controller, c)) return;
     _lastPlaying = c.value.isPlaying;
@@ -347,7 +444,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
 
   Future<void> _togglePlay() => _enqueueControl(() async {
     final c = _controller;
-    if (_locked || c == null || !c.value.isInitialized || !widget.isActive) return;
+    if (_locked || c == null || !c.value.isInitialized || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
     if (c.value.isPlaying) {
       await c.pause();
     } else {
@@ -386,14 +483,28 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _seekTo(Duration target) => _enqueueControl(() async {
+    final c = _controller;
+    if (!mounted || !widget.isActive || c == null || !c.value.isInitialized) return;
+    final duration = c.value.duration;
+    final bounded = target < Duration.zero
+        ? Duration.zero
+        : target > duration
+            ? duration
+            : target;
+    await c.seekTo(bounded);
+    if (!mounted || !widget.isActive || !identical(_controller, c)) return;
+    setState(() {
+      _scrubPositionMs = null;
+      _showControls = true;
+    });
+    _scheduleHide();
+  });
+
   void _seek(int seconds) {
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
-    final duration = c.value.duration;
-    final target = c.value.position + Duration(seconds: seconds);
-    c.seekTo(target < Duration.zero ? Duration.zero : target > duration ? duration : target);
-    setState(() => _showControls = true);
-    _scheduleHide();
+    unawaited(_seekTo(c.value.position + Duration(seconds: seconds)));
   }
 
   void _doubleTap(TapDownDetails details) {
@@ -457,10 +568,17 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     _sleepMinutes = minutes;
     if (minutes != null) {
       _sleepTimer = Timer(Duration(minutes: minutes), () {
-        _controller?.pause();
-        _sleepMinutes = null;
-        WakelockPlus.disable();
-        if (mounted) setState(() {});
+        unawaited(_enqueueControl(() async {
+          final c = _controller;
+          if (c != null && c.value.isInitialized && c.value.isPlaying) {
+            await c.pause();
+            _lastPlaying = false;
+            await _syncWakelock();
+            await MediaPlaybackService.update(playing: false, owner: _mediaOwner);
+          }
+          _sleepMinutes = null;
+          if (mounted) setState(() {});
+        }));
       });
     }
     setState(() {});
@@ -526,9 +644,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     _zoomController.removeListener(_onZoomChanged);
     _zoomController.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    c?.removeListener(_listener);
-    c?.dispose();
-    if (widget.isActive) unawaited(MediaPlaybackService.stopAndClear(_mediaOwner));
+    unawaited(VideoPlaybackCoordinator.release(_mediaOwner));
     WakelockPlus.disable();
     if (_fullscreen) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -546,7 +662,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            if (_loading || _controller == null || !_controller!.value.isInitialized) const _VideoLoadingShimmer() else _video(),
+            if (_loading || _controller == null || !_controller!.value.isInitialized) const _VideoLoadingIndicator() else _video(),
             if (!_loading && _controller != null && _controller!.value.isInitialized && !_locked) _controls(),
             if (_locked)
               Positioned(
@@ -579,7 +695,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
         child: ValueListenableBuilder<VideoPlayerValue>(
           valueListenable: c,
           builder: (_, value, __) {
-            if (!value.isInitialized) return const _VideoLoadingShimmer();
+            if (!value.isInitialized) return const _VideoLoadingIndicator();
             final fit = switch (settings.fitMode) {
               VideoFitMode.cover => BoxFit.cover,
               VideoFitMode.contain => BoxFit.contain,
@@ -721,7 +837,10 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                   Positioned(
                     left: 8,
                     right: 8,
-                    bottom: MediaQuery.paddingOf(context).bottom + 18,
+                    // Keep transport buttons above the bottom edge, in the
+                    // lower-middle control zone rather than at screen center.
+                    bottom: MediaQuery.paddingOf(context).bottom +
+                        MediaQuery.sizeOf(context).height * 0.20 + 12,
                     child: Row(
                       children: [
                         IconButton(
@@ -768,10 +887,9 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                         child: Slider(
                           min: 0,
                           max: maxMs,
-                          value: positionMs,
-                          onChanged: (position) {
-                            _controller?.seekTo(Duration(milliseconds: position.round()));
-                          },
+                          value: (_scrubPositionMs ?? positionMs).clamp(0.0, maxMs),
+                          onChanged: (position) => setState(() => _scrubPositionMs = position),
+                          onChangeEnd: (position) => unawaited(_seekTo(Duration(milliseconds: position.round()))),
                         ),
                       ),
                     ),
@@ -811,8 +929,11 @@ class _TopGradient extends StatelessWidget {
   Widget build(BuildContext context) => Container(height: 140, decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black54, Colors.transparent])));
 }
 
-class _VideoLoadingShimmer extends StatelessWidget {
-  const _VideoLoadingShimmer();
+class _VideoLoadingIndicator extends StatelessWidget {
+  const _VideoLoadingIndicator();
   @override
-  Widget build(BuildContext context) => Shimmer.fromColors(baseColor: const Color(0xFF101817), highlightColor: const Color(0xFF2B3836), child: const ColoredBox(color: Color(0xFF171F1E)));
+  Widget build(BuildContext context) => const ColoredBox(
+    color: Color(0xFF101817),
+    child: Center(child: CircularProgressIndicator(color: Colors.white70)),
+  );
 }

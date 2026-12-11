@@ -5,14 +5,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:photo_manager/photo_manager.dart';
-import 'package:shimmer/shimmer.dart';
 import '../../core/constants/app_colors.dart';
 import '../../models/video/video_model.dart';
 import '../../providers/feed_provider.dart';
 import '../../providers/video_settings_provider.dart';
 import '../../services/video_thumbnail_service.dart';
 import '../../widgets/app_bar/tikvply_app_bar.dart';
-import '../../widgets/video/video_page.dart';
+import '../../widgets/video/mx_video_page.dart';
+import 'media_folder_browser_screen.dart';
 
 class MediaBrowserScreen extends StatefulWidget {
   const MediaBrowserScreen({super.key});
@@ -70,13 +70,22 @@ class _MediaBrowserScreenState extends State<MediaBrowserScreen> with WidgetsBin
         child: Scaffold(
           appBar: TikVplyAppBar(
             title: 'وسائط الهاتف',
-            actions: [Consumer<VideoProvider>(builder: (_, provider, __) => IconButton(
-              tooltip: 'تحديث المكتبة',
-              onPressed: provider.isRefreshing ? null : () => _refreshIfNeeded(force: true),
-              icon: provider.isRefreshing
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.sync_rounded),
-            ))],
+            actions: [
+              IconButton(
+                tooltip: 'تصفح المجلدات',
+                icon: const Icon(Icons.folder_open_rounded),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const MediaFolderBrowserScreen(),
+                )),
+              ),
+              Consumer<VideoProvider>(builder: (_, provider, __) => IconButton(
+                tooltip: 'تحديث المكتبة',
+                onPressed: provider.isRefreshing ? null : () => _refreshIfNeeded(force: true),
+                icon: provider.isRefreshing
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.sync_rounded),
+              )),
+            ],
           ),
           body: Consumer<VideoProvider>(builder: (_, provider, __) {
             final videos = _prepare(provider.videos);
@@ -187,7 +196,7 @@ class _MediaBrowserScreenState extends State<MediaBrowserScreen> with WidgetsBin
         const SizedBox(height: 8),
         Text(
           provider.error != null
-              ? 'امنح TikVply إذن الوصول إلى الفيديوهات، أو وسّع قائمة الفيديوهات المسموح بها من إعدادات النظام.'
+              ? 'امنح Plytired video إذن الوصول إلى الفيديوهات، أو وسّع قائمة الفيديوهات المسموح بها من إعدادات النظام.'
               : 'سيتم اكتشاف فيديوهات الهاتف تلقائيًا، بما فيها وسائط التخزين الخارجية عند ظهورها في مكتبة النظام.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.grey),
@@ -277,10 +286,11 @@ class _ThumbnailState extends State<_Thumbnail> {
 class _MediaLoadingGrid extends StatelessWidget {
   const _MediaLoadingGrid();
   @override
-  Widget build(BuildContext context) => Shimmer.fromColors(
-    baseColor: Colors.black12,
-    highlightColor: Colors.white70,
-    child: GridView.builder(padding: const EdgeInsets.all(5), itemCount: 18, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4), itemBuilder: (_, __) => const ColoredBox(color: Colors.white)),
+  Widget build(BuildContext context) => const ColoredBox(
+    color: Color(0xFF101820),
+    child: Center(
+      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
+    ),
   );
 }
 
@@ -294,7 +304,19 @@ class _MediaViewer extends StatefulWidget {
 class _MediaViewerState extends State<_MediaViewer> {
   late final PageController _controller;
   late int _activeIndex;
-  bool _isScrolling = false;
+  bool _fullscreen = false;
+
+  Future<void> _toggleFullscreen() async {
+    _fullscreen = !_fullscreen;
+    if (_fullscreen) {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -305,6 +327,10 @@ class _MediaViewerState extends State<_MediaViewer> {
 
   @override
   void dispose() {
+    if (_fullscreen) {
+      SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -317,43 +343,37 @@ class _MediaViewerState extends State<_MediaViewer> {
       Navigator.of(context).maybePop();
     }
   }
-  bool _handleScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0) return false;
-    if (notification is ScrollStartNotification) {
-      if (!_isScrolling && mounted) setState(() => _isScrolling = true);
-    } else if (notification is ScrollEndNotification) {
-      final index = _controller.hasClients ? (_controller.page?.round() ?? _activeIndex) : _activeIndex;
-      if (mounted) {
-        setState(() {
-          _activeIndex = index.clamp(0, widget.videos.length - 1);
-          _isScrolling = false;
-        });
-      }
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     body: Stack(children: [
-      NotificationListener<ScrollNotification>(
-        onNotification: _handleScrollNotification,
-        child: PageView.builder(
-          scrollDirection: Axis.vertical,
-          controller: _controller,
-          allowImplicitScrolling: false,
-          onPageChanged: (index) {
-            if (_isScrolling) return;
-            if (mounted) setState(() => _activeIndex = index);
-          },
-          itemCount: widget.videos.length,
-          itemBuilder: (_, index) => VideoPage(
-            key: ValueKey(widget.videos[index].id),
-            video: widget.videos[index],
-            isActive: !_isScrolling && index == _activeIndex,
-            onCompleted: context.read<VideoSettingsProvider>().autoNext ? _next : null,
-          ),
+      PageView.builder(
+        scrollDirection: Axis.vertical,
+        controller: _controller,
+        allowImplicitScrolling: false,
+        onPageChanged: (index) {
+          // Activate the page as soon as PageView selects it. Waiting for a
+          // ScrollEnd notification can leave the old native player owning the
+          // playback lease after rapid consecutive swipes.
+          if (mounted && _activeIndex != index) {
+            setState(() => _activeIndex = index);
+          }
+        },
+        itemCount: widget.videos.length,
+        itemBuilder: (_, index) => MxVideoPage(
+          key: ValueKey(widget.videos[index].id),
+          video: widget.videos[index],
+          isActive: index == _activeIndex,
+          onCompleted: context.read<VideoSettingsProvider>().autoNext ? _next : null,
+        ),
+      ),
+      Positioned(
+        top: MediaQuery.paddingOf(context).top + 8,
+        right: 54,
+        child: IconButton(
+          tooltip: _fullscreen ? 'الخروج من الوضع الأفقي' : 'تشغيل الفيديو أفقياً',
+          onPressed: _toggleFullscreen,
+          icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.screen_rotation_rounded, color: Colors.white, size: 28),
         ),
       ),
     ]),

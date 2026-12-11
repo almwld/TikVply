@@ -1,8 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0A8F83"/>
-  <path d="M150 126h212c14 0 25 11 25 25v210c0 14-11 25-25 25H150c-14 0-25-11-25-25V151c0-14 11-25 25-25Z" fill="#fff" opacity=".98"/>
-  <path d="M205 190h102c13 0 23 10 23 23v86c0 13-10 23-23 23H205c-13 0-23-10-23-23v-86c0-13 10-23 23-23Z" fill="#0A8F83"/>
-  <path d="m244 211 55 45-55 45v-90Z" fill="#fff"/>
-  <path d="M163 158h186" stroke="#0A8F83" stroke-width="12" stroke-linecap="round" opacity=".25"/>
-  <circle cx="164" cy="158" r="9" fill="#0A8F83"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">TikVply</title>
+  <defs>
+    <linearGradient id="playGradient" x1="112" y1="92" x2="402" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#20C9B5"/>
+      <stop offset="1" stop-color="#08796F"/>
+    </linearGradient>
+  </defs>
+  <path
+    d="M145.8 76.5c-25.1 0-45.5 20.4-45.5 45.5v268c0 25.1 20.4 45.5 45.5 45.5 9.1 0 18-2.7 25.5-7.8l211.8-134c13.2-8.4 21.2-23 21.2-38.7s-8-30.3-21.2-38.7l-211.8-134c-7.5-5.1-16.4-7.8-25.5-7.8Z"
+    fill="url(#playGradient)"/>
 </svg>
