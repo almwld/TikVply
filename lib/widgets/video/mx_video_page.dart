@@ -650,6 +650,37 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _showPlaybackSpeedMenu() async {
+    if (!widget.isActive || _loading || _failed) return;
+    const speeds = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0];
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              leading: Icon(Icons.speed_rounded),
+              title: Text('سرعة التشغيل'),
+            ),
+            ...speeds.map((speed) => ListTile(
+              title: Text(speed == 1.0 ? '1x · عادي' : '${speed}x'),
+              trailing: (settings.playbackSpeed - speed).abs() < 0.001
+                  ? const Icon(Icons.check_circle, color: Colors.teal)
+                  : null,
+              onTap: () async {
+                await settings.setPlaybackSpeed(speed);
+                if (sheetContext.mounted) Navigator.pop(sheetContext);
+              },
+            )),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _retry() async {
     if (!widget.isActive) return;
     _completedSent = false;
@@ -747,6 +778,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
                       }
                     }
                   : null,
+              onTap: _togglePlay,
               onDoubleTap: widget.showSocialOverlay
                   ? () {
                       if (!widget.video.isLiked) {
@@ -889,6 +921,29 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
               style: IconButton.styleFrom(
                 backgroundColor: Colors.black54,
                 foregroundColor: Colors.white,
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: MediaQuery.paddingOf(context).bottom + 10,
+            right: 10,
+            child: IconButton.filledTonal(
+              tooltip: 'سرعة التشغيل ${settings.playbackSpeed}x',
+              onPressed: _loading || _failed ? null : _showPlaybackSpeedMenu,
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
+              ),
+              icon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.speed_rounded, size: 22),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${settings.playbackSpeed}x',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ],
               ),
             ),
           ),
