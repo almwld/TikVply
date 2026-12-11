@@ -282,11 +282,13 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
       // the MX playback engine just as the legacy feed player did.
       try {
         final provider = context.read<VideoProvider>();
+        final width = _player.state.width ?? 0;
+        final height = _player.state.height ?? 0;
         await provider.updateVideoMetadata(
           widget.video.id,
           duration: _player.state.duration,
-          aspectRatio: _player.state.width > 0 && _player.state.height > 0
-              ? _player.state.width / _player.state.height
+          aspectRatio: width > 0 && height > 0
+              ? width / height
               : widget.video.aspectRatio,
         );
         await provider.incrementViews(widget.video.id);
@@ -590,8 +592,8 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
-    final sourceWidth = _player.state.width;
-    final sourceHeight = _player.state.height;
+    final sourceWidth = _player.state.width ?? 0;
+    final sourceHeight = _player.state.height ?? 0;
     final wideVideoInPortrait = sourceWidth > sourceHeight &&
         sourceHeight > 0 &&
         viewport.height > viewport.width;
@@ -651,6 +653,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
                 ),
                 textAlign: TextAlign.center,
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 44),
+                  ),
                 ),
               ),
             ),
