@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 
@@ -12,6 +12,8 @@ import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../models/video/video_model.dart';
 import '../../providers/video_settings_provider.dart';
@@ -29,8 +31,9 @@ class MxVideoPage extends StatefulWidget {
   final VoidCallback? onCompleted;
   final bool isActive;
   final bool showSocialOverlay;
+  final ValueChanged<bool>? onShuffleChanged;
 
-  const MxVideoPage({super.key, required this.video, this.onCompleted, this.isActive = true, this.showSocialOverlay = false});
+  const MxVideoPage({super.key, required this.video, this.onCompleted, this.isActive = true, this.showSocialOverlay = false, this.onShuffleChanged});
 
   @override
   State<MxVideoPage> createState() => _MxVideoPageState();
@@ -59,6 +62,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
   bool _showEnhancementEffect = false;
   bool _toolsExpanded = false;
   bool _shuffleEnabled = false;
+  final GlobalKey _playerCaptureKey = GlobalKey();
 
   VideoSettingsProvider get settings => context.read<VideoSettingsProvider>();
 
@@ -782,7 +786,9 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Stack(
+      body: RepaintBoundary(
+        key: _playerCaptureKey,
+        child: Stack(
         fit: StackFit.expand,
         children: [
           // Do not attach an inactive PageView neighbour to a native video
@@ -1022,6 +1028,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -1050,7 +1057,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(22),
                         child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
                           child: Container(
                             width: 204,
                             padding: const EdgeInsets.all(9),
@@ -1066,12 +1073,12 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
                               _toolButton(icon: Icons.headphones_rounded, label: 'التشغيل بالخلفية', active: settings.backgroundPlayback, onTap: () => settings.setBackgroundPlayback(!settings.backgroundPlayback)),
                               _toolButton(icon: settings.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, label: settings.muted ? 'إلغاء الكتم' : 'كتم الصوت', active: settings.muted, onTap: () => settings.setMuted(!settings.muted)),
                               _toolButton(icon: Icons.repeat_rounded, label: 'تكرار الفيديو', active: settings.loop, onTap: () => settings.setLoop(!settings.loop)),
-                              _toolButton(icon: Icons.shuffle_rounded, label: 'وضع عشوائي', active: _shuffleEnabled, onTap: () => setState(() => _shuffleEnabled = !_shuffleEnabled)),
+                              _toolButton(icon: Icons.shuffle_rounded, label: 'التشغيل العشوائي', active: _shuffleEnabled, onTap: () { setState(() => _shuffleEnabled = !_shuffleEnabled); widget.onShuffleChanged?.call(_shuffleEnabled); }),
                               _toolButton(icon: Icons.memory_rounded, label: 'HW فك الترميز بالعتاد', active: settings.hardwareDecoderEnabled, onTap: () => settings.setHardwareDecoderEnabled(!settings.hardwareDecoderEnabled)),
                               _toolButton(icon: Icons.speed_rounded, label: 'سرعة التشغيل', onTap: _showPlaybackSpeedMenu),
-                              _toolButton(icon: Icons.tune_rounded, label: 'أدوات التخصيص', onTap: _showPlaybackSpeedMenu),
+                              _toolButton(icon: Icons.tune_rounded, label: 'أدوات التخصيص', onTap: _showCustomizationMenu),
                               _toolButton(icon: Icons.cast_rounded, label: 'عكس الشاشة', onTap: () => _showToolNotice('يتطلب عكس الشاشة تكامل بث واستقبال وصلاحية عرض الشاشة على Android.')),
-                              _toolButton(icon: Icons.screenshot_monitor_rounded, label: 'لقطة شاشة', onTap: () => _showToolNotice('التقاط صورة مباشرة من سطح الفيديو يحتاج دعم التقاط من محرك العرض.')),
+                              _toolButton(icon: Icons.screenshot_monitor_rounded, label: 'لقطة شاشة', onTap: _captureScreenshot),
                             ]),
                           ),
                         ),
@@ -1109,6 +1116,52 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
         ),
       ),
     );
+  }
+
+  Future<void> _showCustomizationMenu() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(leading: Icon(Icons.tune_rounded), title: Text('أدوات التخصيص')),
+          ListTile(leading: const Icon(Icons.aspect_ratio_rounded), title: const Text('طريقة عرض الفيديو'), subtitle: Text(settings.fitMode.name), onTap: () {
+            final modes = VideoFitMode.values;
+            final next = modes[(modes.indexOf(settings.fitMode) + 1) % modes.length];
+            settings.setFitMode(next);
+            Navigator.pop(sheetContext);
+          }),
+          ListTile(leading: const Icon(Icons.text_fields_rounded), title: const Text('حجم الترجمة'), subtitle: Text('${_subtitleFontSize.round()} px'), onTap: () {
+            setState(() => _subtitleFontSize = (_subtitleFontSize + 2).clamp(14, 36).toDouble());
+            Navigator.pop(sheetContext);
+          }),
+          ListTile(leading: const Icon(Icons.speed_rounded), title: const Text('سرعة التشغيل'), onTap: () {
+            Navigator.pop(sheetContext);
+            _showPlaybackSpeedMenu();
+          }),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _captureScreenshot() async {
+    if (!mounted || _loading || _failed) return;
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final boundary = _playerCaptureKey.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary) throw StateError('تعذر الوصول إلى إطار الفيديو');
+      final image = await boundary.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (data == null) throw StateError('تعذر إنشاء الصورة');
+      final directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/plytired_${DateTime.now().millisecondsSinceEpoch}.png');
+      await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      await Share.shareXFiles([XFile(file.path)], text: 'لقطة من Plytired video');
+    } catch (error) {
+      if (mounted) _showToolNotice('تعذر التقاط الشاشة: $error');
+    }
   }
 
   void _showToolNotice(String message) {
