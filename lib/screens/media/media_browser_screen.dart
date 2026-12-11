@@ -196,7 +196,7 @@ class _MediaBrowserScreenState extends State<MediaBrowserScreen> with WidgetsBin
         const SizedBox(height: 8),
         Text(
           provider.error != null
-              ? 'امنح TikVply إذن الوصول إلى الفيديوهات، أو وسّع قائمة الفيديوهات المسموح بها من إعدادات النظام.'
+              ? 'امنح Plytired video إذن الوصول إلى الفيديوهات، أو وسّع قائمة الفيديوهات المسموح بها من إعدادات النظام.'
               : 'سيتم اكتشاف فيديوهات الهاتف تلقائيًا، بما فيها وسائط التخزين الخارجية عند ظهورها في مكتبة النظام.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.grey),
