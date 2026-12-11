@@ -35,7 +35,7 @@ class MxVideoPage extends StatefulWidget {
   State<MxVideoPage> createState() => _MxVideoPageState();
 }
 
-class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
+class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final Player _player;
   late final VideoController _videoController;
   StreamSubscription<bool>? _completedSubscription;
@@ -54,6 +54,8 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   int _openGeneration = 0;
   Future<void> _pendingDeactivation = Future<void>.value();
   final Object _mediaOwner = Object();
+  late final AnimationController _enhancementController;
+  bool _showEnhancementEffect = false;
 
   VideoSettingsProvider get settings => context.read<VideoSettingsProvider>();
 
@@ -61,6 +63,12 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _enhancementController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1250))
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() => _showEnhancementEffect = false);
+        }
+      });
     settings.addListener(_applySettings);
     _player = Player(
       configuration: const PlayerConfiguration(
@@ -613,8 +621,14 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
         VideoEnhancement.strong => 'تحسين قوي',
       };
 
-  Future<void> _showEnhancementMenu() async {
+  void _showEnhancementMenu() {
     if (!widget.isActive || _loading || _failed) return;
+    setState(() => _showEnhancementEffect = true);
+    _enhancementController.forward(from: 0);
+    unawaited(_openEnhancementOptions());
+  }
+
+  Future<void> _openEnhancementOptions() async {
     const options = <VideoEnhancement, String>{
       VideoEnhancement.off: 'إيقاف التحسين',
       VideoEnhancement.light: 'تحسين خفيف',
@@ -718,6 +732,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _enhancementController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     settings.removeListener(_applySettings);
     _completedSubscription?.cancel();
@@ -874,6 +889,36 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
               ),
             ),
           if (_loading && widget.isActive) const _VideoLoadingShimmer(),
+          if (_showEnhancementEffect)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _enhancementController,
+                  builder: (_, __) => CustomPaint(
+                    painter: _EnhancementRipplePainter(_enhancementController.value),
+                    child: Align(
+                      alignment: const Alignment(0, -0.18),
+                      child: Opacity(
+                        opacity: (1 - _enhancementController.value).clamp(0.0, 1.0),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .48),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: Colors.tealAccent.withValues(alpha: .55)),
+                          ),
+                          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.auto_awesome_rounded, color: Colors.tealAccent, size: 17),
+                            SizedBox(width: 7),
+                            Text('جارٍ تحسين الصورة', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (_failed) _FailureOverlay(message: _error, onRetry: _retry),
           if (widget.showSocialOverlay && !_loading && !_failed) ...[
             Positioned(
@@ -901,26 +946,17 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
           Positioned(
             top: MediaQuery.paddingOf(context).top + 8,
             left: 8,
-            child: IconButton.filledTonal(
-              tooltip: 'الترجمة',
-              onPressed: _loading || _failed ? null : _showSubtitleMenu,
-              icon: const Icon(Icons.subtitles_outlined),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.black54,
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ),
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 62,
-            left: 8,
-            child: IconButton.filledTonal(
-              tooltip: 'Smart Enhance: ${_enhancementLabel(settings.videoEnhancement)}',
-              onPressed: _loading || _failed ? null : _showEnhancementMenu,
-              icon: const Icon(Icons.auto_awesome_outlined),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.black54,
-                foregroundColor: Colors.white,
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Material(
+                color: Colors.black54,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _loading || _failed ? null : _showEnhancementMenu,
+                  child: Center(child: Icon(Icons.auto_awesome_outlined, color: _loading || _failed ? Colors.white38 : Colors.tealAccent, size: 18)),
+                ),
               ),
             ),
           ),
@@ -1021,4 +1057,35 @@ class _FailureOverlay extends StatelessWidget {
           ),
         ),
       );
+}
+
+
+class _EnhancementRipplePainter extends CustomPainter {
+  final double progress;
+  const _EnhancementRipplePainter(this.progress);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final maxRadius = size.longestSide * .78;
+    final fade = (1 - progress).clamp(0.0, 1.0);
+    for (var i = 0; i < 3; i++) {
+      final phase = ((progress + i * .22) % 1.0).clamp(0.0, 1.0);
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2 - phase * 1.2
+        ..color = Colors.tealAccent.withValues(alpha: fade * (1 - phase) * .52);
+      canvas.drawCircle(center, 24 + maxRadius * phase, paint);
+    }
+    final sweepX = size.width * (progress * 1.35 - .15);
+    final rect = Rect.fromLTWH(sweepX - 90, 0, 180, size.height);
+    final sweepPaint = Paint()..shader = LinearGradient(
+      colors: [Colors.transparent, Colors.tealAccent.withValues(alpha: fade * .22), Colors.white.withValues(alpha: fade * .48), Colors.tealAccent.withValues(alpha: fade * .22), Colors.transparent],
+      stops: const [0, .35, .5, .65, 1],
+    ).createShader(rect);
+    canvas.drawRect(rect, sweepPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _EnhancementRipplePainter oldDelegate) => oldDelegate.progress != progress;
 }
