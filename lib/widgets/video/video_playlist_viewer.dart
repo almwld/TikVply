@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/video_settings_provider.dart';
 import '../../models/video/video_model.dart';
 import 'video_page.dart';
 
@@ -76,7 +78,7 @@ class _VideoPlaylistViewerState extends State<VideoPlaylistViewer> {
             key: ValueKey(widget.videos[index].id),
             video: widget.videos[index],
             isActive: !_scrolling && index == _activeIndex,
-            onCompleted: index + 1 < widget.videos.length
+            onCompleted: context.read<VideoSettingsProvider>().autoNext && index + 1 < widget.videos.length
                 ? () {
                     if (_controller.hasClients) {
                       _controller.animateToPage(
