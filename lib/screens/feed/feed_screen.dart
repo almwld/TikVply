@@ -295,7 +295,7 @@ class _FeedScreenState extends State<FeedScreen> {
               itemBuilder: (_, i) => MxVideoPage(
                 key: ValueKey(videos.videos[i].id),
                 video: videos.videos[i],
-                isActive: widget.isTabActive && !_routeCovered && !_isScrolling && i == _activeIndex,
+                isActive: widget.isTabActive && !_routeCovered && i == _activeIndex,
                 showSocialOverlay: true,
                 onCompleted: context.read<VideoSettingsProvider>().autoNext ? () => _openNext(videos) : null,
               ),
