@@ -47,11 +47,18 @@ jobs:
         run: flutter --version
 
       - name: Generate fresh Android project
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           rm -rf android
           flutter create --platforms=android --project-name=tikvply --org=com.tikvply --android-language=kotlin .
           python3 - <<'PY'
           from pathlib import Path
+          import base64
+          import os
 
           gradle = Path('android/app/build.gradle.kts')
           text = gradle.read_text()
@@ -61,6 +68,64 @@ jobs:
               text = text.replace('compileSdk = 34', 'compileSdk = 36')
           else:
               raise SystemExit('Could not locate compileSdk')
+
+          keystore_values = {
+              'storePassword': os.environ.get('ANDROID_KEYSTORE_PASSWORD', ''),
+              'keyAlias': os.environ.get('ANDROID_KEY_ALIAS', ''),
+              'keyPassword': os.environ.get('ANDROID_KEY_PASSWORD', ''),
+          }
+          keystore_base64 = os.environ.get('ANDROID_KEYSTORE_BASE64', '').strip()
+          supplied = bool(keystore_base64 or any(keystore_values.values()))
+          complete = bool(keystore_base64) and all(keystore_values.values())
+          is_release_tag = os.environ.get('GITHUB_REF', '').startswith('refs/tags/v')
+          if supplied and not complete:
+              raise SystemExit('Android signing secrets are incomplete; configure all four ANDROID_KEYSTORE_* secrets.')
+          if is_release_tag and not complete:
+              raise SystemExit('A version tag requires production Android signing secrets; refusing to publish a debug-signed release.')
+
+          keystore_properties_file = Path('android/key.properties')
+          if complete:
+              keystore_bytes = base64.b64decode(keystore_base64, validate=True)
+              keystore_path = Path('android/app/upload-keystore.jks')
+              keystore_path.write_bytes(keystore_bytes)
+              keystore_properties_file.write_text(
+                  'storePassword=' + keystore_values['storePassword'] + '\\n' +
+                  'keyAlias=' + keystore_values['keyAlias'] + '\\n' +
+                  'keyPassword=' + keystore_values['keyPassword'] + '\\n' +
+                  'storeFile=upload-keystore.jks\\n'
+              )
+
+          if 'signingConfig = signingConfigs.getByName("debug")' not in text:
+              raise SystemExit('Could not locate generated release signing configuration.')
+          signing_preamble = (
+              'import java.util.Properties\\n\\n'
+              'val keystoreProperties = Properties()\\n'
+              'val keystorePropertiesFile = rootProject.file("key.properties")\\n'
+              'if (keystorePropertiesFile.exists()) {\\n'
+              '    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }\\n'
+              '}\\n\\n'
+          )
+          if 'val keystorePropertiesFile = rootProject.file("key.properties")' not in text:
+              text = signing_preamble + text
+          signing_block = (
+              '    if (keystorePropertiesFile.exists()) {\\n'
+              '        signingConfigs {\\n'
+              '            create("release") {\\n'
+              '                keyAlias = keystoreProperties.getProperty("keyAlias")\\n'
+              '                keyPassword = keystoreProperties.getProperty("keyPassword")\\n'
+              '                storeFile = file(keystoreProperties.getProperty("storeFile"))\\n'
+              '                storePassword = keystoreProperties.getProperty("storePassword")\\n'
+              '            }\\n'
+              '        }\\n'
+              '    }\\n\\n'
+          )
+          if 'create("release")' not in text:
+              text = text.replace('    buildTypes {', signing_block + '    buildTypes {', 1)
+          text = text.replace(
+              'signingConfig = signingConfigs.getByName("debug")',
+              'signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")',
+              1,
+          )
           gradle.write_text(text)
 
           manifest = Path('android/app/src/main/AndroidManifest.xml')
@@ -460,7 +525,7 @@ jobs:
           test -s build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           test -s build/app/outputs/flutter-apk/app-x86_64-release.apk
 
-      - name: Build Play Store App Bundle
+      - name: Build Android App Bundle
         run: |
           set -euo pipefail
           flutter build appbundle --release --obfuscate --split-debug-info=build/symbols
@@ -468,6 +533,13 @@ jobs:
 
       - name: Verify release outputs
         run: |
+          set -euo pipefail
+          if [ -f android/key.properties ]; then
+            jarsigner -verify -verbose -certs build/app/outputs/bundle/release/app-release.aab >/dev/null
+            echo 'AAB signature verified using the configured upload keystore.'
+          else
+            echo 'CI artifact is debug-signed; configure ANDROID_KEYSTORE_* secrets before creating a version tag.'
+          fi
           set -euo pipefail
           echo 'Release artifacts:'
           du -h build/app/outputs/flutter-apk/*.apk
@@ -496,10 +568,10 @@ jobs:
           path: build/app/outputs/flutter-apk/app-x86_64-release.apk
           retention-days: 30
 
-      - name: 📤 Upload Play Store AAB
+      - name: 📤 Upload Android App Bundle
         uses: actions/upload-artifact@v4
         with:
-          name: plytired-video-playstore-aab
+          name: plytired-video-aab
           path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
 
