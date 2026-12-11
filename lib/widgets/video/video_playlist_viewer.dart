@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import '../../models/video/video_model.dart';
+import 'video_page.dart';
+
+/// Full-screen vertical playlist used by every grid/list entry point.
+/// A single active page owns playback; adjacent pages remain inert.
+class VideoPlaylistViewer extends StatefulWidget {
+  final List<VideoModel> videos;
+  final int initialIndex;
+
+  const VideoPlaylistViewer({
+    super.key,
+    required this.videos,
+    this.initialIndex = 0,
+  });
+
+  @override
+  State<VideoPlaylistViewer> createState() => _VideoPlaylistViewerState();
+}
+
+class _VideoPlaylistViewerState extends State<VideoPlaylistViewer> {
+  late final PageController _controller;
+  late int _activeIndex;
+  bool _scrolling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeIndex = widget.initialIndex.clamp(0, widget.videos.length - 1);
+    _controller = PageController(initialPage: _activeIndex);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.videos.isEmpty) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(child: Text('لا توجد فيديوهات', style: TextStyle(color: Colors.white))),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.depth != 0) return false;
+          if (notification is ScrollStartNotification && !_scrolling) {
+            setState(() => _scrolling = true);
+          } else if (notification is ScrollEndNotification) {
+            final page = _controller.hasClients
+                ? (_controller.page?.round() ?? _activeIndex)
+                : _activeIndex;
+            setState(() {
+              _activeIndex = page.clamp(0, widget.videos.length - 1);
+              _scrolling = false;
+            });
+          }
+          return false;
+        },
+        child: PageView.builder(
+          controller: _controller,
+          scrollDirection: Axis.vertical,
+          physics: const PageScrollPhysics(),
+          allowImplicitScrolling: false,
+          itemCount: widget.videos.length,
+          onPageChanged: (index) {
+            if (!_scrolling) setState(() => _activeIndex = index);
+          },
+          itemBuilder: (context, index) => VideoPage(
+            key: ValueKey(widget.videos[index].id),
+            video: widget.videos[index],
+            isActive: !_scrolling && index == _activeIndex,
+            onCompleted: index + 1 < widget.videos.length
+                ? () {
+                    if (_controller.hasClients) {
+                      _controller.animateToPage(
+                        index + 1,
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                      );
+                    }
+                  }
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
