@@ -110,7 +110,7 @@ class _VideoPlaylistViewerState extends State<VideoPlaylistViewer> {
               itemBuilder: (context, index) => MxVideoPage(
                 key: ValueKey(widget.videos[index].id),
                 video: widget.videos[index],
-                isActive: !_scrolling && index == _activeIndex,
+                isActive: index == _activeIndex,
                 showSocialOverlay: true,
                 onCompleted:
                     context.read<VideoSettingsProvider>().autoNext &&
