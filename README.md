@@ -1,6 +1,6 @@
-# Vid Horus — Local Short-Video Platform
+# Tikreelsd Player — Local Short-Video Platform
 
-Vid Horus is a Flutter local-first short-video player designed around a TikTok-style vertical experience. The product deliberately does **not** depend on a backend: videos are selected from the device, persisted locally, and played directly from local files.
+Tikreelsd Player is a Flutter local-first short-video player designed around a TikTok-style vertical experience. The product deliberately does **not** depend on a backend: videos are selected from the device, persisted locally, and played directly from local files.
 
 ## Features
 
