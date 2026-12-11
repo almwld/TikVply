@@ -139,9 +139,13 @@ jobs:
           root = tree.getroot()
           ANDROID = '{http://schemas.android.com/apk/res/android}'
 
-          def add_permission(name):
-              if not any(p.get(ANDROID + 'name') == name for p in root.findall('uses-permission')):
-                  root.insert(0, ET.Element('uses-permission', {ANDROID + 'name': name}))
+          def add_permission(name, max_sdk=None):
+              existing = next((p for p in root.findall('uses-permission') if p.get(ANDROID + 'name') == name), None)
+              if existing is None:
+                  existing = ET.Element('uses-permission', {ANDROID + 'name': name})
+                  root.insert(0, existing)
+              if max_sdk is not None:
+                  existing.set(ANDROID + 'maxSdkVersion', str(max_sdk))
 
           for permission in (
               'android.permission.INTERNET',
@@ -149,11 +153,11 @@ jobs:
               'android.permission.FOREGROUND_SERVICE',
               'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
               'android.permission.READ_MEDIA_VIDEO',
-              'android.permission.READ_MEDIA_IMAGES',
               'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
-              'android.permission.READ_EXTERNAL_STORAGE',
           ):
               add_permission(permission)
+
+          add_permission('android.permission.READ_EXTERNAL_STORAGE', max_sdk=32)
 
           application = root.find('application')
           if application is None:
@@ -255,7 +259,7 @@ jobs:
                     result.success(true)
                   }
                   "startMedia" -> {
-                    val title = call.argument<String>("title") ?: "TikVply"
+                    val title = call.argument<String>("title") ?: "Tikreelsd Player"
                     val playing = call.argument<Boolean>("playing") ?: true
                     val intent = Intent(this, MediaPlaybackService::class.java)
                       .putExtra("title", title)
@@ -336,7 +340,7 @@ jobs:
                 val notification = Notification.Builder(context, CHANNEL_ID)
                   .setSmallIcon(android.R.drawable.ic_media_play)
                   .setContentTitle("فيديوهات لم تشاهدها")
-                  .setContentText("لديك $count فيديو جديد لم تشاهده في مكتبة TikVply")
+                  .setContentText("لديك $count فيديو جديد لم تشاهده في مكتبة Tikreelsd Player")
                   .setContentIntent(openIntent)
                   .setAutoCancel(true)
                   .setCategory(Notification.CATEGORY_RECOMMENDATION)
@@ -360,7 +364,7 @@ jobs:
             }
 
             private var mediaSession: MediaSession? = null
-            private var title = "TikVply"
+            private var title = "Tikreelsd Player"
             private var playing = true
             private var foregroundStarted = false
 
@@ -569,7 +573,7 @@ jobs:
       - name: 📤 Upload Android App Bundle
         uses: actions/upload-artifact@v4
         with:
-          name: plytired-video-aab
+          name: tikreelsd-player-aab
           path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
 
@@ -582,7 +586,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release-assets/Tikreelsd-Player-Android-ARM64.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk release-assets/Tikreelsd-Player-Android-ARM32.apk
           cp build/app/outputs/bundle/release/app-release.aab release-assets/Tikreelsd-Player-Google-Play.aab
-          tar -czf release-assets/Plytired-video-obfuscation-symbols.tar.gz -C build/symbols .
+          tar -czf release-assets/Tikreelsd-Player-obfuscation-symbols.tar.gz -C build/symbols .
 
       - name: Publish GitHub Release with direct downloads
         if: startsWith(github.ref, 'refs/tags/v')
@@ -592,10 +596,10 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            release-assets/Plytired-video-Android-ARM64.apk
-            release-assets/Plytired-video-Android-ARM32.apk
-            release-assets/Plytired-video-Google-Play.aab
-            release-assets/Plytired-video-obfuscation-symbols.tar.gz
+            release-assets/Tikreelsd-Player-Android-ARM64.apk
+            release-assets/Tikreelsd-Player-Android-ARM32.apk
+            release-assets/Tikreelsd-Player-Google-Play.aab
+            release-assets/Tikreelsd-Player-obfuscation-symbols.tar.gz
 
       - name: 📤 Upload Dart obfuscation symbols
         uses: actions/upload-artifact@v4
