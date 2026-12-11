@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:ui' show ImageFilter;
+import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -225,6 +226,7 @@ class _FeedScreenState extends State<FeedScreen> {
   bool _isScrolling = false;
   int _activeIndex = 0;
   bool _routeCovered = false;
+  bool _shufflePlayback = false;
   bool _landscapeMode = false;
 
   Future<void> _toggleLandscapeMode() async {
@@ -276,8 +278,14 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   void _openNext(VideoProvider videos) {
-    final next = _activeIndex + 1;
-    if (next < videos.videos.length && _controller.hasClients) {
+    if (videos.videos.isEmpty || !_controller.hasClients) return;
+    var next = _activeIndex + 1;
+    if (_shufflePlayback && videos.videos.length > 1) {
+      final choices = List<int>.generate(videos.videos.length, (index) => index)
+        ..remove(_activeIndex);
+      next = choices[math.Random().nextInt(choices.length)];
+    }
+    if (next < videos.videos.length) {
       _controller.animateToPage(next, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
     }
   }
@@ -326,6 +334,7 @@ class _FeedScreenState extends State<FeedScreen> {
                 video: videos.videos[i],
                 isActive: widget.isTabActive && !_routeCovered && i == _activeIndex,
                 showSocialOverlay: true,
+                onShuffleChanged: (enabled) { if (mounted) setState(() => _shufflePlayback = enabled); },
                 onCompleted: context.read<VideoSettingsProvider>().autoNext ? () => _openNext(videos) : null,
               ),
             ),
