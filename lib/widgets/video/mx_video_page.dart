@@ -178,7 +178,22 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
   }
 
   Future<void> _activatePlayer() async {
-    await _pendingDeactivation;
+    try {
+      await _pendingDeactivation;
+    } catch (error, stackTrace) {
+      // A transient native stop error must not permanently prevent this same
+      // page from being reactivated after a tab switch. Keep the coordinator's
+      // lease fail-closed, then make one explicit stop attempt before reopening.
+      debugPrint('TikVply tab reactivation teardown recovered: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (VideoPlaybackCoordinator.owns(_mediaOwner)) {
+        try {
+          await _player.stop();
+        } catch (stopError) {
+          debugPrint('TikVply player stop retry failed: $stopError');
+        }
+      }
+    }
     if (!mounted || !widget.isActive) return;
     MediaPlaybackService.setActiveHandler(_handleMediaAction, owner: _mediaOwner);
     await _open();
