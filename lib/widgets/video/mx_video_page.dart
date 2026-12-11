@@ -635,6 +635,14 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
 
   Future<void> _disposePlayer() async {
     await VideoPlaybackCoordinator.release(_mediaOwner);
+    if (_brightnessChanged) {
+      try {
+        await ScreenBrightness.instance.resetApplicationScreenBrightness();
+      } catch (error) {
+        debugPrint('TikVply brightness reset during dispose failed: $error');
+      }
+      _brightnessChanged = false;
+    }
     await MediaPlaybackService.stopAndClear(_mediaOwner);
     await _player.dispose();
   }
