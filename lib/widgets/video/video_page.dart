@@ -105,8 +105,18 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     final controller = _controller;
     _controller = null;
     if (controller != null) {
-      controller.removeListener(_listener);
-      if (controller.value.isInitialized) {
+      try {
+        controller.removeListener(_listener);
+      } catch (error) {
+        debugPrint('TikVply listener removal during handoff failed: $error');
+      }
+      var initialized = false;
+      try {
+        initialized = controller.value.isInitialized;
+      } catch (error) {
+        debugPrint('TikVply controller state during handoff unavailable: $error');
+      }
+      if (initialized) {
         try {
           await _savePosition(controller.value.position);
         } catch (error) {
