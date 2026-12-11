@@ -178,25 +178,41 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
   }
 
   Future<void> _activatePlayer() async {
-    try {
-      await _pendingDeactivation;
-    } catch (error, stackTrace) {
-      // A transient native stop error must not permanently prevent this same
-      // page from being reactivated after a tab switch. Keep the coordinator's
-      // lease fail-closed, then make one explicit stop attempt before reopening.
-      debugPrint('TikVply tab reactivation teardown recovered: $error');
-      debugPrintStack(stackTrace: stackTrace);
-      if (VideoPlaybackCoordinator.owns(_mediaOwner)) {
-        try {
-          await _player.stop();
-        } catch (stopError) {
-          debugPrint('TikVply player stop retry failed: $stopError');
-        }
-      }
-    }
+    if (!await _settlePendingDeactivation()) return;
     if (!mounted || !widget.isActive) return;
     MediaPlaybackService.setActiveHandler(_handleMediaAction, owner: _mediaOwner);
     await _open();
+  }
+
+  /// A failed release future remains failed forever. Recover it once, clear
+  /// the coordinator lease explicitly, and replace the failed future so the
+  /// next _open() does not immediately fail on the same stale Future.
+  Future<bool> _settlePendingDeactivation() async {
+    try {
+      await _pendingDeactivation;
+      _pendingDeactivation = Future<void>.value();
+      return true;
+    } catch (error, stackTrace) {
+      debugPrint('TikVply tab deactivation failed; recovering player: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      try {
+        await _player.stop();
+        await VideoPlaybackCoordinator.release(_mediaOwner);
+        _pendingDeactivation = Future<void>.value();
+        return true;
+      } catch (recoveryError, recoveryStack) {
+        debugPrint('TikVply player reactivation recovery failed: $recoveryError');
+        debugPrintStack(stackTrace: recoveryStack);
+        if (mounted && widget.isActive) {
+          setState(() {
+            _loading = false;
+            _failed = true;
+            _error = 'تعذر إعادة تهيئة المشغّل بعد تبديل التبويب. اضغط إعادة المحاولة.';
+          });
+        }
+        return false;
+      }
+    }
   }
 
   Future<void> _handleMediaAction(String action) async {
@@ -280,7 +296,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
 
   Future<void> _open() async {
     final generation = ++_openGeneration;
-    await _pendingDeactivation;
+    if (!await _settlePendingDeactivation()) return;
     if (!mounted || !widget.isActive || generation != _openGeneration) return;
     await VideoPlaybackCoordinator.acquire(_mediaOwner, _stopForHandoff);
     if (!mounted || !widget.isActive || generation != _openGeneration) {
