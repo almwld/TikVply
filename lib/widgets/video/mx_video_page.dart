@@ -12,8 +12,11 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../models/video/video_model.dart';
 import '../../providers/video_settings_provider.dart';
+import '../../providers/feed_provider.dart';
 import '../../services/media_playback_service.dart';
 import '../../services/video_playback_coordinator.dart';
+import 'video_actions.dart';
+import 'video_info.dart';
 
 /// Stable local-media player backed directly by libmpv through media_kit.
 /// This is intentionally separate from the legacy video_player screen so a
@@ -22,8 +25,9 @@ class MxVideoPage extends StatefulWidget {
   final VideoModel video;
   final VoidCallback? onCompleted;
   final bool isActive;
+  final bool showSocialOverlay;
 
-  const MxVideoPage({super.key, required this.video, this.onCompleted, this.isActive = true});
+  const MxVideoPage({super.key, required this.video, this.onCompleted, this.isActive = true, this.showSocialOverlay = false});
 
   @override
   State<MxVideoPage> createState() => _MxVideoPageState();
@@ -262,6 +266,22 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
         _loading = false;
         _failed = false;
       });
+
+      // Keep the social feed counters and aspect-ratio metadata in sync with
+      // the MX playback engine just as the legacy feed player did.
+      try {
+        final provider = context.read<VideoProvider>();
+        await provider.updateVideoMetadata(
+          widget.video.id,
+          duration: _player.state.duration,
+          aspectRatio: _player.state.width > 0 && _player.state.height > 0
+              ? _player.state.width / _player.state.height
+              : widget.video.aspectRatio,
+        );
+        await provider.incrementViews(widget.video.id);
+      } catch (error) {
+        debugPrint('TikVply feed metadata update skipped: $error');
+      }
 
       if (settings.autoplay) {
         await _player.play();
@@ -555,14 +575,27 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
           // surface. Keeping only the active page attached reduces Surface /
           // GPU work and avoids competing decoder/render pipelines while swiping.
           if (!_failed && widget.isActive)
-            Video(
-              controller: _videoController,
-              fit: switch (settings.fitMode) {
-                VideoFitMode.cover => BoxFit.cover,
-                VideoFitMode.contain => BoxFit.contain,
-                VideoFitMode.fill => BoxFit.fill,
-              },
-              controls: AdaptiveVideoControls,
+            GestureDetector(
+              onDoubleTap: widget.showSocialOverlay
+                  ? () {
+                      if (!widget.video.isLiked) {
+                        context.read<VideoProvider>().likeVideo(widget.video.id);
+                      }
+                    }
+                  : null,
+              child: InteractiveViewer(
+                minScale: 1,
+                maxScale: 3,
+                scaleEnabled: true,
+                panEnabled: false,
+                child: Video(
+                  controller: _videoController,
+                  fit: switch (settings.fitMode) {
+                    VideoFitMode.cover => BoxFit.cover,
+                    VideoFitMode.contain => BoxFit.contain,
+                    VideoFitMode.fill => BoxFit.fill,
+                  },
+                  controls: AdaptiveVideoControls,
               subtitleViewConfiguration: SubtitleViewConfiguration(
                 style: TextStyle(
                   fontSize: _subtitleFontSize,
@@ -574,13 +607,28 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
                   ],
                 ),
                 textAlign: TextAlign.center,
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 44),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 44),
+                ),
               ),
             ),
           // Show the loading shimmer only for the active player. PageView marks
           // every page inactive during a swipe, so no shimmer flashes between videos.
           if (_loading && widget.isActive) const _VideoLoadingShimmer(),
           if (_failed) _FailureOverlay(message: _error, onRetry: _retry),
+          if (widget.showSocialOverlay && !_loading && !_failed) ...[
+            Positioned(
+              left: 78,
+              right: 12,
+              bottom: 112,
+              child: IgnorePointer(child: VideoInfo(video: widget.video)),
+            ),
+            Positioned(
+              right: 10,
+              bottom: 112,
+              child: VideoActions(video: widget.video),
+            ),
+          ],
+
           Positioned(
             top: MediaQuery.paddingOf(context).top + 6,
             right: 6,
