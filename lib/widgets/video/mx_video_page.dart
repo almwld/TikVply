@@ -49,6 +49,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   String? _edgeGestureMode;
   double _edgeGestureStartValue = 0.5;
   double _edgeGestureValue = 0.5;
+  bool _brightnessChanged = false;
   int _openGeneration = 0;
   Future<void> _pendingDeactivation = Future<void>.value();
   final Object _mediaOwner = Object();
@@ -112,6 +113,14 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
 
   Future<void> _deactivatePlayer() async {
     await VideoPlaybackCoordinator.release(_mediaOwner);
+    if (_brightnessChanged) {
+      try {
+        await ScreenBrightness.instance.resetApplicationScreenBrightness();
+      } catch (error) {
+        debugPrint('TikVply brightness reset failed: $error');
+      }
+      _brightnessChanged = false;
+    }
     _updateWakeLock(false);
   }
 
@@ -386,6 +395,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     final change = -details.delta.dy / height;
     _edgeGestureValue = (_edgeGestureValue + change).clamp(0.0, 1.0).toDouble();
     if (_edgeGestureMode == 'brightness') {
+      _brightnessChanged = true;
       unawaited(ScreenBrightness.instance.setApplicationScreenBrightness(_edgeGestureValue));
     } else {
       unawaited(_player.setVolume(_edgeGestureValue * 100));
