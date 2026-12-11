@@ -18,6 +18,7 @@ class VideoSettingsProvider extends ChangeNotifier {
   static const _backgroundPlaybackKey = 'video_background_playback';
   static const _skipKey = 'video_skip_seconds';
   static const _enhancementKey = 'video_enhancement';
+  static const _hardwareDecoderKey = 'video_hardware_decoder';
 
   double _playbackSpeed = 1.0;
   VideoFitMode _fitMode = VideoFitMode.cover;
@@ -31,6 +32,7 @@ class VideoSettingsProvider extends ChangeNotifier {
   bool _backgroundPlayback = false;
   int _skipSeconds = 10;
   VideoEnhancement _videoEnhancement = VideoEnhancement.off;
+  bool _hardwareDecoderEnabled = true;
 
   double get playbackSpeed => _playbackSpeed;
   VideoFitMode get fitMode => _fitMode;
@@ -44,6 +46,7 @@ class VideoSettingsProvider extends ChangeNotifier {
   bool get backgroundPlayback => _backgroundPlayback;
   int get skipSeconds => _skipSeconds;
   VideoEnhancement get videoEnhancement => _videoEnhancement;
+  bool get hardwareDecoderEnabled => _hardwareDecoderEnabled;
 
   VideoSettingsProvider() { _load(); }
 
@@ -62,6 +65,7 @@ class VideoSettingsProvider extends ChangeNotifier {
     _backgroundPlayback = prefs.getBool(_backgroundPlaybackKey) ?? false;
     _skipSeconds = prefs.getInt(_skipKey) ?? 10;
     final enhancement = prefs.getString(_enhancementKey) ?? VideoEnhancement.off.name;
+    _hardwareDecoderEnabled = prefs.getBool(_hardwareDecoderKey) ?? true;
     _videoEnhancement = VideoEnhancement.values.firstWhere(
       (value) => value.name == enhancement,
       orElse: () => VideoEnhancement.off,
@@ -85,6 +89,9 @@ class VideoSettingsProvider extends ChangeNotifier {
   Future<void> setMediaNotifications(bool value) async => _saveBool(_notificationsKey, _mediaNotifications = value);
   Future<void> setKeepScreenAwake(bool value) async => _saveBool(_wakelockKey, _keepScreenAwake = value);
   Future<void> setBackgroundPlayback(bool value) async => _saveBool(_backgroundPlaybackKey, _backgroundPlayback = value);
+
+  Future<void> setHardwareDecoderEnabled(bool value) async =>
+      _saveBool(_hardwareDecoderKey, _hardwareDecoderEnabled = value);
 
   Future<void> setVideoEnhancement(VideoEnhancement value) async =>
       _saveEnhancement(value);
@@ -128,9 +135,10 @@ class VideoSettingsProvider extends ChangeNotifier {
     _backgroundPlayback = false;
     _skipSeconds = 10;
     _videoEnhancement = VideoEnhancement.off;
+    _hardwareDecoderEnabled = true;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    for (final key in [_speedKey, _fitKey, _mutedKey, _autoplayKey, _loopKey, _autoNextKey, _gesturesKey, _notificationsKey, _wakelockKey, _backgroundPlaybackKey, _skipKey, _enhancementKey]) {
+    for (final key in [_speedKey, _fitKey, _mutedKey, _autoplayKey, _loopKey, _autoNextKey, _gesturesKey, _notificationsKey, _wakelockKey, _backgroundPlaybackKey, _skipKey, _enhancementKey, _hardwareDecoderKey]) {
       await prefs.remove(key);
     }
   }
