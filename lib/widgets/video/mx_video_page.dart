@@ -557,6 +557,11 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
           if (!_failed && widget.isActive)
             Video(
               controller: _videoController,
+              fit: switch (settings.fitMode) {
+                VideoFitMode.cover => BoxFit.cover,
+                VideoFitMode.contain => BoxFit.contain,
+                VideoFitMode.fill => BoxFit.fill,
+              },
               controls: AdaptiveVideoControls,
               subtitleViewConfiguration: SubtitleViewConfiguration(
                 style: TextStyle(
