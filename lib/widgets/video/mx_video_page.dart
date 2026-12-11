@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
+
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -37,6 +39,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   bool _failed = false;
   bool _completedSent = false;
   String? _error;
+  double _subtitleFontSize = 20;
   int _openGeneration = 0;
   Future<void> _pendingDeactivation = Future<void>.value();
   final Object _mediaOwner = Object();
@@ -51,6 +54,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     _player = Player(
       configuration: const PlayerConfiguration(
         muted: false,
+        libass: true,
       ),
     );
     _videoController = VideoController(
@@ -298,6 +302,141 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     await _syncMediaSession(playing);
   }
 
+
+  Future<void> _pickExternalSubtitle() async {
+    if (!widget.isActive || _failed) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const [
+          'srt', 'ass', 'ssa', 'smi', 'sami', 'sub', 'idx',
+          'mpl', 'txt', 'pjs', 'vtt',
+        ],
+        allowMultiple: false,
+        withData: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final path = result.files.single.path;
+      if (path == null || path.isEmpty) {
+        throw StateError('تعذر الوصول إلى ملف الترجمة المحدد');
+      }
+      final file = File(path);
+      if (!await file.exists()) {
+        throw StateError('ملف الترجمة غير موجود');
+      }
+      await _player.setSubtitleTrack(
+        SubtitleTrack.uri(
+          Uri.file(file.path).toString(),
+          title: file.uri.pathSegments.isEmpty
+              ? 'ترجمة خارجية'
+              : file.uri.pathSegments.last,
+        ),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم تحميل مسار الترجمة')),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تحميل الترجمة: $error')),
+      );
+    }
+  }
+
+  Future<void> _showSubtitleMenu() async {
+    if (!widget.isActive || _failed) return;
+    final tracks = _player.state.tracks.subtitle;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'الترجمة',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  leading: const Icon(Icons.subtitles_off_outlined),
+                  title: const Text('إيقاف الترجمة'),
+                  onTap: () async {
+                    await _player.setSubtitleTrack(SubtitleTrack.no());
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.auto_awesome_outlined),
+                  title: const Text('اختيار تلقائي'),
+                  onTap: () async {
+                    await _player.setSubtitleTrack(SubtitleTrack.auto());
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  },
+                ),
+                if (tracks.isNotEmpty) ...[
+                  const Divider(),
+                  const Text('المسارات المدمجة', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ...tracks.map((track) => ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.closed_caption_outlined),
+                    title: Text(track.title?.isNotEmpty == true
+                        ? track.title!
+                        : 'مسار ${track.id}'),
+                    subtitle: track.language == null ? null : Text(track.language!),
+                    trailing: _player.state.track.subtitle.id == track.id
+                        ? const Icon(Icons.check_circle, color: Colors.teal)
+                        : null,
+                    onTap: () async {
+                      await _player.setSubtitleTrack(track);
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    },
+                  )),
+                ],
+                const Divider(),
+                ListTile(
+                  leading: const Icon(Icons.folder_open_outlined),
+                  title: const Text('تحميل ترجمة من الجهاز'),
+                  subtitle: const Text('SRT · ASS · SSA · SMI · SUB · VTT وغيرها'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickExternalSubtitle();
+                  },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.text_fields),
+                    const SizedBox(width: 10),
+                    const Expanded(child: Text('حجم نص الترجمة')),
+                    Text('${_subtitleFontSize.round()}'),
+                  ],
+                ),
+                Slider(
+                  min: 14,
+                  max: 34,
+                  divisions: 10,
+                  value: _subtitleFontSize,
+                  onChanged: (value) {
+                    setState(() => _subtitleFontSize = value);
+                    setSheetState(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _retry() async {
     if (!widget.isActive) return;
     _completedSent = false;
@@ -362,7 +501,23 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
           // surface. Keeping only the active page attached reduces Surface /
           // GPU work and avoids competing decoder/render pipelines while swiping.
           if (!_failed && widget.isActive)
-            Video(controller: _videoController, controls: AdaptiveVideoControls),
+            Video(
+              controller: _videoController,
+              controls: AdaptiveVideoControls,
+              subtitleViewConfiguration: SubtitleViewConfiguration(
+                style: TextStyle(
+                  fontSize: _subtitleFontSize,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  backgroundColor: const Color(0x99000000),
+                  shadows: const [
+                    Shadow(color: Colors.black, blurRadius: 4, offset: Offset(1, 1)),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 44),
+              ),
+            ),
           // Show the loading shimmer only for the active player. PageView marks
           // every page inactive during a swipe, so no shimmer flashes between videos.
           if (_loading && widget.isActive) const _VideoLoadingShimmer(),
@@ -374,6 +529,19 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
               tooltip: 'إغلاق',
               onPressed: () => Navigator.of(context).maybePop(),
               icon: const Icon(Icons.close_rounded, color: Colors.white, size: 30),
+            ),
+          ),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 8,
+            left: 8,
+            child: IconButton.filledTonal(
+              tooltip: 'الترجمة',
+              onPressed: _loading || _failed ? null : _showSubtitleMenu,
+              icon: const Icon(Icons.subtitles_outlined),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
+              ),
             ),
           ),
           Positioned(
