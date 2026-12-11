@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/gestures.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -14,6 +15,7 @@ import 'package:screen_brightness/screen_brightness.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:cross_file/cross_file.dart';
 
 import '../../models/video/video_model.dart';
 import '../../providers/video_settings_provider.dart';
@@ -1069,6 +1071,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
                             child: Column(children: [
                               _toolButton(icon: Icons.subtitles_outlined, label: 'الترجمة', onTap: _showSubtitleMenu),
                               _toolButton(icon: Icons.auto_awesome_outlined, label: 'تحسين الصورة', active: settings.videoEnhancement != VideoEnhancement.off, onTap: _showEnhancementMenu),
+                              _toolButton(icon: Icons.ios_share_rounded, label: 'تصدير الفيديو', onTap: _exportVideo),
                               _toolButton(icon: Icons.play_circle_outline, label: 'التشغيل التلقائي', active: settings.autoplay, onTap: () => settings.setAutoplay(!settings.autoplay)),
                               _toolButton(icon: Icons.headphones_rounded, label: 'التشغيل بالخلفية', active: settings.backgroundPlayback, onTap: () => settings.setBackgroundPlayback(!settings.backgroundPlayback)),
                               _toolButton(icon: settings.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, label: settings.muted ? 'إلغاء الكتم' : 'كتم الصوت', active: settings.muted, onTap: () => settings.setMuted(!settings.muted)),
@@ -1143,6 +1146,21 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
         ]),
       ),
     );
+  }
+
+  Future<void> _exportVideo() async {
+    final path = widget.video.videoUrl;
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      _showToolNotice('تصدير الفيديو من رابط الشبكة يحتاج تنزيل الملف أولاً.');
+      return;
+    }
+    try {
+      final file = File(path);
+      if (!await file.exists()) throw StateError('ملف الفيديو غير موجود');
+      await Share.shareXFiles([XFile(file.path)], text: 'فيديو من Plytired video');
+    } catch (error) {
+      if (mounted) _showToolNotice('تعذر تصدير الفيديو: $error');
+    }
   }
 
   Future<void> _captureScreenshot() async {
