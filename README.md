@@ -39,7 +39,7 @@ flutter run
 
 ## CI / Build
 
-Every push and pull request runs `.github/workflows/build.yml`. The workflow installs the stable Flutter SDK, fetches dependencies, runs static analysis and tests, builds a release Android APK, and uploads the APK as an artifact.
+The Android workflow runs for its configured branches, pull requests targeting `main`, and manual dispatch. It runs static analysis and tests, builds split release APKs and a Google Play App Bundle, and uploads build artifacts. Pull-request AABs are CI artifacts; they are not production-signed unless the release signing key is configured.
 
 For a local release build:
 
