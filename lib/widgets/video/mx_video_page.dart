@@ -107,12 +107,21 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     _wakeTimer?.cancel();
     try {
       await _player.pause();
+    } catch (error) {
+      debugPrint('TikVply media_kit handoff pause failed: $error');
+    }
+    try {
       await _player.stop();
     } catch (error) {
-      debugPrint('TikVply media_kit handoff failed: $error');
+      debugPrint('TikVply media_kit handoff stop failed: $error');
     }
-    await MediaPlaybackService.stopAndClear(_mediaOwner);
-    _updateWakeLock(false);
+    try {
+      await MediaPlaybackService.stopAndClear(_mediaOwner);
+    } catch (error) {
+      debugPrint('TikVply media session cleanup failed: $error');
+    } finally {
+      _updateWakeLock(false);
+    }
   }
 
   Future<void> _activatePlayer() async {
