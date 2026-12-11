@@ -251,7 +251,18 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
 
       // open() is deliberately bounded: an unreadable file must not keep the
       // UI on a shimmer forever. libmpv performs the actual codec detection.
-      await _player.open(Media(path), play: false).timeout(const Duration(seconds: 20));
+      try {
+        await _player.open(Media(path), play: false).timeout(const Duration(seconds: 20));
+      } catch (hardwareError) {
+        // Retry once through software decoding when the device MediaCodec
+        // cannot initialize this stream. The original file is never modified.
+        debugPrint('TikVply hardware decode failed; retrying with software decode: $hardwareError');
+        final platformPlayer = _player.platform;
+        if (platformPlayer is NativePlayer) {
+          await platformPlayer.setProperty('hwdec', 'no');
+        }
+        await _player.open(Media(path), play: false).timeout(const Duration(seconds: 20));
+      }
 
       if (!mounted || !widget.isActive || generation != _openGeneration) {
         await _player.stop();
