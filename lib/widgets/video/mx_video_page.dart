@@ -944,19 +944,28 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver, 
             ),
           ),
           Positioned(
-            top: MediaQuery.paddingOf(context).top + 8,
+            top: MediaQuery.paddingOf(context).top + 18,
             left: 8,
-            child: SizedBox(
-              width: 36,
-              height: 36,
-              child: Material(
-                color: Colors.black54,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: _loading || _failed ? null : _showEnhancementMenu,
-                  child: Center(child: Icon(Icons.auto_awesome_outlined, color: _loading || _failed ? Colors.white38 : Colors.tealAccent, size: 18)),
-                ),
+            child: IconButton.filledTonal(
+              tooltip: 'الترجمة',
+              onPressed: _loading || _failed ? null : _showSubtitleMenu,
+              icon: const Icon(Icons.subtitles_outlined),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 72,
+            left: 8,
+            child: IconButton.filledTonal(
+              tooltip: 'Smart Enhance: ${_enhancementLabel(settings.videoEnhancement)}',
+              onPressed: _loading || _failed ? null : _showEnhancementMenu,
+              icon: const Icon(Icons.auto_awesome_outlined),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
               ),
             ),
           ),
