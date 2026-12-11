@@ -91,17 +91,37 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     _openGeneration++;
     _saveTimer?.cancel();
     final c = _controller;
+    _controller = null;
     if (c != null) {
-      if (c.value.isInitialized) {
-        await _savePosition(c.value.position);
-        if (c.value.isPlaying) await c.pause();
-      }
-      _controller = null;
       c.removeListener(_listener);
-      await c.dispose();
+      if (c.value.isInitialized) {
+        try {
+          await _savePosition(c.value.position);
+        } catch (error) {
+          debugPrint('TikVply playback position save during handoff failed: $error');
+        }
+        try {
+          if (c.value.isPlaying) await c.pause();
+        } catch (error) {
+          debugPrint('TikVply controller pause during handoff failed: $error');
+        }
+      }
+      try {
+        await c.dispose();
+      } catch (error) {
+        debugPrint('TikVply controller disposal during handoff failed: $error');
+      }
     }
-    await MediaPlaybackService.stopAndClear(_mediaOwner);
-    await WakelockPlus.disable();
+    try {
+      await MediaPlaybackService.stopAndClear(_mediaOwner);
+    } catch (error) {
+      debugPrint('TikVply media session cleanup failed: $error');
+    }
+    try {
+      await WakelockPlus.disable();
+    } catch (error) {
+      debugPrint('TikVply wakelock cleanup failed: $error');
+    }
     if (mounted) setState(() => _loading = false);
   }
 
