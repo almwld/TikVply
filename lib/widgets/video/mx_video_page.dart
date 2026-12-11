@@ -370,7 +370,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     try {
       _edgeGestureStartValue = _edgeGestureMode == 'brightness'
           ? await ScreenBrightness.instance.application
-          : (_player.state.volume / 100).clamp(0.0, 1.0);
+          : (_player.state.volume / 100).clamp(0.0, 1.0).toDouble();
     } catch (_) {
       _edgeGestureStartValue = _edgeGestureMode == 'brightness'
           ? 0.5
@@ -384,7 +384,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     if (_edgeGestureMode == null || !widget.isActive) return;
     final height = MediaQuery.sizeOf(context).height;
     final change = -details.delta.dy / height;
-    _edgeGestureValue = (_edgeGestureValue + change).clamp(0.0, 1.0);
+    _edgeGestureValue = (_edgeGestureValue + change).clamp(0.0, 1.0).toDouble();
     if (_edgeGestureMode == 'brightness') {
       unawaited(ScreenBrightness.instance.setApplicationScreenBrightness(_edgeGestureValue));
     } else {
