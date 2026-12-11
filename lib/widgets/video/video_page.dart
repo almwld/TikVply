@@ -147,7 +147,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   }
 
   Future<void> _resumeActiveController(VideoPlayerController c) async {
-    if (!mounted || !widget.isActive || !c.value.isInitialized) return;
+    if (!mounted || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner) || !c.value.isInitialized) return;
     await c.play();
     if (!mounted || !widget.isActive || !identical(_controller, c)) return;
     _lastPlaying = c.value.isPlaying;
@@ -207,8 +207,8 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     VideoPlayerController? controller;
     try {
       controller = _network
-          ? VideoPlayerController.networkUrl(Uri.parse(widget.video.videoUrl), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true, mixWithOthers: false))
-          : VideoPlayerController.file(File(widget.video.videoUrl), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true, mixWithOthers: false));
+          ? VideoPlayerController.networkUrl(Uri.parse(widget.video.videoUrl), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: false, mixWithOthers: false))
+          : VideoPlayerController.file(File(widget.video.videoUrl), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: false, mixWithOthers: false));
       _controller = controller;
       controller.addListener(_listener);
       await controller.initialize().timeout(const Duration(seconds: 20));
@@ -397,7 +397,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
 
   Future<void> _playOnly() => _enqueueControl(() async {
     final c = _controller;
-    if (_locked || c == null || !c.value.isInitialized || !widget.isActive) return;
+    if (_locked || c == null || !c.value.isInitialized || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
     if (!c.value.isPlaying) await c.play();
     if (!mounted || !widget.isActive || !identical(_controller, c)) return;
     _lastPlaying = c.value.isPlaying;
@@ -411,7 +411,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
 
   Future<void> _togglePlay() => _enqueueControl(() async {
     final c = _controller;
-    if (_locked || c == null || !c.value.isInitialized || !widget.isActive) return;
+    if (_locked || c == null || !c.value.isInitialized || !widget.isActive || !VideoPlaybackCoordinator.owns(_mediaOwner)) return;
     if (c.value.isPlaying) {
       await c.pause();
     } else {
