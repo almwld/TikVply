@@ -203,6 +203,19 @@ class _FeedScreenState extends State<FeedScreen> {
   bool _isScrolling = false;
   int _activeIndex = 0;
   bool _routeCovered = false;
+  bool _landscapeMode = false;
+
+  Future<void> _toggleLandscapeMode() async {
+    _landscapeMode = !_landscapeMode;
+    if (_landscapeMode) {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -212,6 +225,10 @@ class _FeedScreenState extends State<FeedScreen> {
 
   @override
   void dispose() {
+    if (_landscapeMode) {
+      SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _controller.removeListener(_handleVerticalScroll);
     _controller.dispose();
     super.dispose();
@@ -281,6 +298,19 @@ class _FeedScreenState extends State<FeedScreen> {
                 isActive: widget.isTabActive && !_routeCovered && !_isScrolling && i == _activeIndex,
                 showSocialOverlay: true,
                 onCompleted: context.read<VideoSettingsProvider>().autoNext ? () => _openNext(videos) : null,
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: MediaQuery.paddingOf(context).bottom + 62,
+            left: 10,
+            child: Material(
+              color: Colors.black54,
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: _landscapeMode ? 'العودة للوضع العمودي' : 'عرض الفيديو أفقياً',
+                onPressed: _toggleLandscapeMode,
+                icon: Icon(_landscapeMode ? Icons.fullscreen_exit_rounded : Icons.screen_rotation_rounded, color: Colors.white),
               ),
             ),
           ),
