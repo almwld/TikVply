@@ -244,7 +244,6 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
       await _player.setRate(settings.playbackSpeed);
       await _player.setVolume(settings.muted ? 0 : 100);
       await _player.setPlaylistMode(settings.loop ? PlaylistMode.single : PlaylistMode.none);
-      await _applyVideoEnhancement();
 
       // open() is deliberately bounded: an unreadable file must not keep the
       // UI on a shimmer forever. libmpv performs the actual codec detection.
@@ -254,6 +253,11 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
         await _player.stop();
         return;
       }
+      // Apply frame filters after the media is loaded so libmpv has an
+      // active video chain to attach them to.
+      await _applyVideoEnhancement();
+      if (!mounted || !widget.isActive || generation != _openGeneration) return;
+
       setState(() {
         _loading = false;
         _failed = false;
@@ -443,6 +447,50 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
     );
   }
 
+  String _enhancementLabel(VideoEnhancement value) => switch (value) {
+        VideoEnhancement.off => 'إيقاف التحسين',
+        VideoEnhancement.light => 'تحسين خفيف',
+        VideoEnhancement.medium => 'تحسين متوسط',
+        VideoEnhancement.strong => 'تحسين قوي',
+      };
+
+  Future<void> _showEnhancementMenu() async {
+    if (!widget.isActive || _loading || _failed) return;
+    const options = <VideoEnhancement, String>{
+      VideoEnhancement.off: 'إيقاف التحسين',
+      VideoEnhancement.light: 'تحسين خفيف',
+      VideoEnhancement.medium: 'تحسين متوسط',
+      VideoEnhancement.strong: 'تحسين قوي',
+    };
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              leading: Icon(Icons.auto_awesome),
+              title: Text('Smart Enhance'),
+              subtitle: Text('تحسين الصورة أثناء التشغيل دون تعديل الملف الأصلي. قد تستهلك المستويات الأعلى طاقة معالجة أكبر.'),
+            ),
+            ...options.entries.map((entry) => ListTile(
+              title: Text(entry.value),
+              trailing: settings.videoEnhancement == entry.key
+                  ? const Icon(Icons.check_circle, color: Colors.teal)
+                  : null,
+              onTap: () async {
+                await settings.setVideoEnhancement(entry.key);
+                if (sheetContext.mounted) Navigator.pop(sheetContext);
+              },
+            )),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _retry() async {
     if (!widget.isActive) return;
     _completedSent = false;
@@ -544,6 +592,19 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
               tooltip: 'الترجمة',
               onPressed: _loading || _failed ? null : _showSubtitleMenu,
               icon: const Icon(Icons.subtitles_outlined),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 62,
+            left: 8,
+            child: IconButton.filledTonal(
+              tooltip: 'Smart Enhance: ${_enhancementLabel(settings.videoEnhancement)}',
+              onPressed: _loading || _failed ? null : _showEnhancementMenu,
+              icon: const Icon(Icons.auto_awesome_outlined),
               style: IconButton.styleFrom(
                 backgroundColor: Colors.black54,
                 foregroundColor: Colors.white,
