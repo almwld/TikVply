@@ -93,7 +93,7 @@ jobs:
           application.set(ANDROID + 'hardwareAccelerated', 'true')
           application.set(ANDROID + 'largeHeap', 'true')
           application.set(ANDROID + 'icon', '@drawable/tikvply_launcher')
-  application.set(ANDROID + 'label', 'Plytired video')
+          application.set(ANDROID + 'label', 'Plytired video')
 
           service = None
           for item in application.findall('service'):
