@@ -755,22 +755,31 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
                     }
                   : null,
               child: RawGestureDetector(
-                gestures: {
-                  _EdgeVerticalDragGestureRecognizer:
-                      GestureRecognizerFactoryWithHandlers<
-                          _EdgeVerticalDragGestureRecognizer>(
-                    () => _EdgeVerticalDragGestureRecognizer()
-                      ..shouldClaim = (position) {
-                        final width = MediaQuery.sizeOf(context).width;
-                        return position.dx < width * 0.24 ||
-                            position.dx > width * 0.76;
-                      },
-                    (instance) => instance
-                      ..onStart = _beginEdgeGesture
-                      ..onUpdate = _updateEdgeGesture
-                      ..onEnd = _endEdgeGesture,
-                  ),
-                },
+                // Edge brightness/volume gestures must never steal navigation
+                // swipes from the lower screen. In the local-media viewer
+                // (showSocialOverlay == false), leave vertical gestures entirely
+                // to the surrounding PageView so swiping works edge-to-edge.
+                gestures: widget.showSocialOverlay
+                    ? {
+                        _EdgeVerticalDragGestureRecognizer:
+                            GestureRecognizerFactoryWithHandlers<
+                                _EdgeVerticalDragGestureRecognizer>(
+                          () => _EdgeVerticalDragGestureRecognizer()
+                            ..shouldClaim = (position) {
+                              final size = MediaQuery.sizeOf(context);
+                              final inSideEdge = position.dx < size.width * 0.24 ||
+                                  position.dx > size.width * 0.76;
+                              final inUpperGestureZone = position.dy <
+                                  size.height * 0.68;
+                              return inSideEdge && inUpperGestureZone;
+                            },
+                          (instance) => instance
+                            ..onStart = _beginEdgeGesture
+                            ..onUpdate = _updateEdgeGesture
+                            ..onEnd = _endEdgeGesture,
+                        ),
+                      }
+                    : const {},
                 child: InteractiveViewer(
                   minScale: 1,
                   maxScale: 3,
