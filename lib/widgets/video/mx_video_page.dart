@@ -577,6 +577,20 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final viewport = MediaQuery.sizeOf(context);
+    final sourceWidth = _player.state.width;
+    final sourceHeight = _player.state.height;
+    final wideVideoInPortrait = sourceWidth > sourceHeight &&
+        sourceHeight > 0 &&
+        viewport.height > viewport.width;
+    final videoFit = settings.fitMode == VideoFitMode.cover && wideVideoInPortrait
+        ? BoxFit.contain
+        : switch (settings.fitMode) {
+            VideoFitMode.cover => BoxFit.cover,
+            VideoFitMode.contain => BoxFit.contain,
+            VideoFitMode.fill => BoxFit.fill,
+          };
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -601,11 +615,7 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
                 panEnabled: false,
                 child: Video(
                   controller: _videoController,
-                  fit: switch (settings.fitMode) {
-                    VideoFitMode.cover => BoxFit.cover,
-                    VideoFitMode.contain => BoxFit.contain,
-                    VideoFitMode.fill => BoxFit.fill,
-                  },
+                  fit: videoFit,
                   controls: AdaptiveVideoControls,
               subtitleViewConfiguration: SubtitleViewConfiguration(
                 style: TextStyle(
