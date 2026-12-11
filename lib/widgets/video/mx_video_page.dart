@@ -109,13 +109,16 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
   Future<void> _stopForHandoff() async {
     _openGeneration++;
     _wakeTimer?.cancel();
+    var safeToHandoff = false;
     try {
       await _player.pause();
+      safeToHandoff = true;
     } catch (error) {
       debugPrint('TikVply media_kit handoff pause failed: $error');
     }
     try {
       await _player.stop();
+      safeToHandoff = true;
     } catch (error) {
       debugPrint('TikVply media_kit handoff stop failed: $error');
     }
@@ -125,6 +128,9 @@ class _MxVideoPageState extends State<MxVideoPage> with WidgetsBindingObserver {
       debugPrint('TikVply media session cleanup failed: $error');
     } finally {
       _updateWakeLock(false);
+    }
+    if (!safeToHandoff) {
+      throw StateError('تعذر إيقاف المشغل السابق؛ تم منع تشغيل مشغل آخر لتجنب التداخل');
     }
   }
 
