@@ -57,7 +57,7 @@ class TikVplyApp extends StatelessWidget {
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, theme, _) => MaterialApp(
-          title: 'Plytired video',
+          title: 'Tikreelsd Player',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: DarkTheme.darkTheme,
